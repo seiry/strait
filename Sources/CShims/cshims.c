@@ -25,16 +25,24 @@ void strait_hid_close(void) {
     hid = 0;
 }
 
-bool strait_hid_post_move(int32_t dx, int32_t dy, bool control) {
+bool strait_hid_post_move(int32_t dx, int32_t dy) {
     if (hid == 0) return false;
     NXEventData data;
     memset(&data, 0, sizeof(data));
     data.mouseMove.dx = dx;
     data.mouseMove.dy = dy;
     IOGPoint location = {0, 0};
-    IOOptionBits flags = control ? NX_CONTROLMASK : 0;
-    return IOHIDPostEvent(hid, NX_MOUSEMOVED, location, &data, kNXEventDataVersion, flags,
+    return IOHIDPostEvent(hid, NX_MOUSEMOVED, location, &data, kNXEventDataVersion, 0,
                           kIOHIDPostHIDManagerEvent) == KERN_SUCCESS;
+}
+
+bool strait_hid_set_control(bool down) {
+    if (hid == 0) return false;
+    NXEventData data;
+    memset(&data, 0, sizeof(data));
+    IOGPoint location = {0, 0};
+    return IOHIDPostEvent(hid, NX_FLAGSCHANGED, location, &data, kNXEventDataVersion,
+                          down ? NX_CONTROLMASK : 0, kIOHIDSetGlobalEventFlags) == KERN_SUCCESS;
 }
 
 #pragma clang diagnostic pop

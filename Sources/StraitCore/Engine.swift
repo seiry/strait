@@ -54,6 +54,7 @@ public final class Engine {
     static let exactMatch = 0.5
 
     private var previous: CGPoint?
+    private var movedByUs = false
     private var pushed = 0.0
     private var lastPush: TimeInterval = 0
 
@@ -67,12 +68,20 @@ public final class Engine {
         pushed = 0
     }
 
-    public func route(location: CGPoint, delta: CGVector, force: Bool, now: TimeInterval) -> Route {
-        let moving = delta.dx != 0 || delta.dy != 0
+    /// The tap tells the engine it moved the cursor; the window server folds that jump into the
+    /// next report's delta, which then must not be trusted.
+    public func noteMoved() {
+        movedByUs = true
+    }
+
+    public func route(location: CGPoint, delta reported: CGVector, force: @autoclosure () -> Bool, now: TimeInterval) -> Route {
         guard let prev = previous else {
             previous = location
             return .pass
         }
+        let delta = movedByUs ? CGVector(dx: location.x - prev.x, dy: location.y - prev.y) : reported
+        movedByUs = false
+        let moving = delta.dx != 0 || delta.dy != 0
         let expected = CGPoint(x: prev.x + delta.dx, y: prev.y + delta.dy)
         let expectedOnDisplay = index(containing: expected) != nil
 
@@ -103,10 +112,10 @@ public final class Engine {
         let motionMM = CGVector(
             dx: (raw.x - prev.x) * s.panel.width / s.frame.width,
             dy: (raw.y - prev.y) * s.panel.height / s.frame.height)
-        let hold = s.clampInside(exit)
+        let hold = Self.holdPoint(exit, in: s.frame)
 
         if let neighbour = neighbour(of: source, side: side, exitMM: exitMM, motion: motionMM) {
-            if options.resistance > 0 && !force {
+            if options.resistance > 0 && !force() {
                 if now - lastPush > Self.resistanceIdle { pushed = 0 }
                 lastPush = now
                 pushed += abs(side.isHorizontal ? delta.dx : delta.dy)
@@ -130,6 +139,14 @@ public final class Engine {
         pushed = 0
         previous = hold
         return .hold(hold)
+    }
+
+    /// Two points inside the edge: a hold on the shared boundary itself is not kept by the window server.
+    static func holdPoint(_ exit: CGPoint, in f: CGRect) -> CGPoint {
+        let inset = 2.0
+        return CGPoint(
+            x: min(max(exit.x, f.minX + inset), f.maxX - 1 - inset),
+            y: min(max(exit.y, f.minY + inset), f.maxY - 1 - inset))
     }
 
     private func restart(at location: CGPoint) {

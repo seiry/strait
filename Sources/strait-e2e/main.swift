@@ -63,14 +63,22 @@ func place(_ p: CGPoint) {
     CGWarpMouseCursorPosition(p)
     CGAssociateMouseAndMouseCursorPosition(1)
     sleep(0.25)
-    _ = strait_hid_post_move(0, 0, false)
+    _ = strait_hid_post_move(0, 0)
     sleep(0.05)
 }
 
-/// Posts `count` moves of (dx, dy) counts at 125 Hz and returns where the pointer ends.
+func setControl(_ down: Bool) {
+    _ = strait_hid_set_control(down)
+    sleep(0.05)
+}
+
+/// Posts `count` moves of (dx, dy) counts at 125 Hz, with Control held when asked, and returns
+/// where the pointer ends.
 func push(dx: Int32, dy: Int32, count: Int, control: Bool = false) -> CGPoint {
+    if control { setControl(true) }
+    defer { if control { setControl(false) } }
     for _ in 0..<count {
-        _ = strait_hid_post_move(dx, dy, control)
+        _ = strait_hid_post_move(dx, dy)
         sleep(0.008)
     }
     sleep(0.15)
@@ -97,6 +105,7 @@ let originalPointer = pointer()
 var results: [Result] = []
 
 func restore() {
+    _ = strait_hid_set_control(false)
     try? originalData.write(to: configURL, options: .atomic)
     CGWarpMouseCursorPosition(originalPointer)
     CGAssociateMouseAndMouseCursorPosition(1)
@@ -118,9 +127,11 @@ func finish() -> Never {
     exit(failed.isEmpty ? 0 : 1)
 }
 
-signal(SIGINT) { _ in
-    restore()
-    exit(130)
+for sig in [SIGINT, SIGTERM, SIGHUP] {
+    signal(sig) { code in
+        restore()
+        exit(128 + code)
+    }
 }
 
 // MARK: - Geometry from the running app
@@ -162,13 +173,18 @@ func pointsY(_ mm: Double, on d: RuntimeDisplay) -> Double {
 
 // MARK: - Scenarios
 
+let only = ProcessInfo.processInfo.environment["STRAIT_E2E_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
+
 func run(_ name: String, catches: [String], config: StraitConfig, _ body: (Pair) throws -> (Bool, String, CGPoint?, CGPoint?)) {
+    if let only, !only.contains(name) { return }
     do {
         try write(config)
         let p = try pair(config)
         let (passed, detail, start, end) = try body(p)
         results.append(Result(name: name, catches: catches, passed: passed, skipped: false, detail: detail,
                               start: start.map { [$0.x, $0.y] }, end: end.map { [$0.x, $0.y] }))
+        print("\(passed ? "pass" : "FAIL")  \(name)")
+        fflush(stdout)
     } catch let failure as Failure where failure.description.hasPrefix("skip:") {
         results.append(Result(name: name, catches: catches, passed: true, skipped: true, detail: String(failure.description.dropFirst(5))))
     } catch {
@@ -258,7 +274,7 @@ run("blocked-unmatched-edge", catches: ["F6", "F9"], config: base) { p in
     let start = CGPoint(x: p.right.frame.minX + 30, y: y)
     place(start)
     let end = push(dx: -5, dy: 0, count: 40 + counts(30) / 5)
-    let ok = p.right.containsPoint(end) && end.x <= p.right.frame.minX + 1 && near(end.y, y, 1)
+    let ok = p.right.containsPoint(end) && end.x <= p.right.frame.minX + 3 && near(end.y, y, 1)
     return (ok, String(format: "end (%.1f, %.1f)", end.x, end.y), start, end)
 }
 
@@ -267,7 +283,7 @@ run("fast-push-blocked", catches: ["F5"], config: base) { p in
     let start = CGPoint(x: p.right.frame.minX + 200, y: y)
     place(start)
     let end = push(dx: -80, dy: 0, count: 8)
-    let ok = p.right.containsPoint(end) && end.x <= p.right.frame.minX + 1
+    let ok = p.right.containsPoint(end) && end.x <= p.right.frame.minX + 3
     return (ok, String(format: "end (%.1f, %.1f)", end.x, end.y), start, end)
 }
 
@@ -337,7 +353,7 @@ func resistanceScenario(_ name: String, catches: [String], pushPoints: Double, c
         place(start)
         let end = push(dx: -5, dy: 0, count: counts(20 + pushPoints) / 5, control: control)
         let crossed = p.left.containsPoint(end)
-        let ok = expectCross ? crossed : (!crossed && end.x <= p.right.frame.minX + 1)
+        let ok = expectCross ? crossed : (!crossed && end.x <= p.right.frame.minX + 3)
         return (ok, String(format: "pushed ~%.0f points (resistance 150)%@: end (%.1f, %.1f)", pushPoints, control ? " with Control" : "", end.x, end.y), start, end)
     }
 }

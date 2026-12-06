@@ -2,10 +2,8 @@ import CoreGraphics
 import Foundation
 import StraitCore
 
-/// A session-level event tap on its own thread. At the session level the window server has
-/// already moved the cursor, so the event's location is where the pointer is now: warping and
-/// stamping the event there wins. (At the HID level it does not; that is why the Hammerspoon
-/// kit could not hold the pointer.)
+/// A session-level event tap on its own thread: here the event's location is already where the
+/// pointer is, so a move made from here sticks (at the HID level the window server overrides it).
 final class EventTap {
     struct Counters {
         var events = 0
@@ -17,6 +15,8 @@ final class EventTap {
     private var pendingEngine: Engine??
     private var engine: Engine?
     private var counters = Counters()
+    private var trace: [[Double]] = []
+    var tracing = false
     private var thread: Thread?
     private var runLoop: CFRunLoop?
     private var tap: CFMachPort?
@@ -26,6 +26,12 @@ final class EventTap {
         defer { lock.unlock() }
         guard let tap else { return false }
         return CGEvent.tapIsEnabled(tap: tap)
+    }
+
+    func traceSnapshot() -> [[Double]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return trace
     }
 
     func snapshot() -> Counters {
@@ -100,6 +106,9 @@ final class EventTap {
             lock.unlock()
             return Unmanaged.passUnretained(event)
         }
+        if event.getIntegerValueField(.eventSourceUserData) == Self.ownEvent {
+            return Unmanaged.passUnretained(event)
+        }
         lock.lock()
         if let pending = pendingEngine {
             engine = pending
@@ -112,27 +121,66 @@ final class EventTap {
         let location = event.location
         let delta = CGVector(
             dx: event.getDoubleValueField(.mouseEventDeltaX), dy: event.getDoubleValueField(.mouseEventDeltaY))
-        let force = event.flags.contains(.maskControl)
-        switch engine.route(location: location, delta: delta, force: force, now: ProcessInfo.processInfo.systemUptime) {
+        var forced = false
+        let route = engine.route(
+            location: location, delta: delta,
+            force: { forced = Self.controlHeld(event); return forced }(),
+            now: ProcessInfo.processInfo.systemUptime)
+        var kind = 0.0
+        var target = location
+        switch route {
         case .pass:
             break
         case .hold(let point):
+            kind = 1
+            target = point
             if hypot(point.x - location.x, point.y - location.y) > 0.5 {
-                move(event, to: point)
+                move(event, type: type, to: point)
+                engine.noteMoved()
             }
             count(\.holds)
         case .warp(let point):
-            move(event, to: point)
+            kind = 2
+            target = point
+            move(event, type: type, to: point)
+            engine.noteMoved()
             count(\.crossings)
+        }
+        if tracing {
+            lock.lock()
+            trace.append([ProcessInfo.processInfo.systemUptime, location.x, location.y, delta.dx, delta.dy, forced ? 1 : 0, kind, target.x, target.y])
+            if trace.count > 300 { trace.removeFirst(trace.count - 300) }
+            lock.unlock()
         }
         return Unmanaged.passUnretained(event)
     }
 
-    private func move(_ event: CGEvent, to point: CGPoint) {
-        CGWarpMouseCursorPosition(point)
-        CGAssociateMouseAndMouseCursorPosition(1)
+    private var lastMoveTarget: CGPoint?
+
+    /// Posts an absolute move after the current event (a warp inside the callback gets overwritten).
+    /// The window server drops a move to the position it last set, so repeated targets alternate by 1 pt.
+    private func move(_ event: CGEvent, type: CGEventType, to requested: CGPoint) {
+        var point = requested
+        if let last = lastMoveTarget, hypot(last.x - point.x, last.y - point.y) < 0.5 {
+            point.x += 1
+        }
+        lastMoveTarget = point
         event.location = point
+        let button: CGMouseButton = type == .rightMouseDragged ? .right : (type == .otherMouseDragged ? .center : .left)
+        guard let follow = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button) else {
+            CGWarpMouseCursorPosition(point)
+            return
+        }
+        follow.flags = event.flags
+        follow.setIntegerValueField(.eventSourceUserData, value: Self.ownEvent)
+        follow.post(tap: .cghidEventTap)
     }
+
+    static func controlHeld(_ event: CGEvent) -> Bool {
+        event.flags.contains(.maskControl) || CGEventSource.flagsState(.hidSystemState).contains(.maskControl)
+    }
+
+    static let ownEvent: Int64 = 0x5354_5241_4954
 
     private func count(_ key: WritableKeyPath<Counters, Int>) {
         lock.lock()

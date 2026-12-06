@@ -12,8 +12,10 @@ bool strait_disable_warp_suppression(void);
 bool strait_hid_open(void);
 void strait_hid_close(void);
 
-/// Posts one relative mouse move, as a real mouse would report it. `control` marks the
-/// event as carrying the Control modifier without changing the global modifier state.
-bool strait_hid_post_move(int32_t dx, int32_t dy, bool control);
+/// Posts one relative mouse move, as a real mouse would report it.
+bool strait_hid_post_move(int32_t dx, int32_t dy);
+
+/// Presses or releases Control at the HID level, as a keyboard would.
+bool strait_hid_set_control(bool down);
 
 #endif

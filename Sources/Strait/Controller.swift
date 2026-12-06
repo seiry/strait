@@ -98,6 +98,14 @@ final class Controller {
     }
 
     private func writeStatus() {
+        let traceFlag = ConfigStore.directory.appendingPathComponent("trace")
+        tap.tracing = FileManager.default.fileExists(atPath: traceFlag.path)
+        if tap.tracing {
+            let rows = tap.traceSnapshot()
+            if let data = try? JSONSerialization.data(withJSONObject: rows) {
+                try? data.write(to: ConfigStore.directory.appendingPathComponent("trace.json"), options: .atomic)
+            }
+        }
         let counters = tap.snapshot()
         store.writeStatus([
             "configModified": store.loadedModification?.timeIntervalSince1970 ?? 0,
