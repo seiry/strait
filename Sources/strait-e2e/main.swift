@@ -361,6 +361,29 @@ resistanceScenario("resistance-holds", catches: ["F11"], pushPoints: 80, control
 resistanceScenario("resistance-releases", catches: ["F11"], pushPoints: 320, control: false, expectCross: true)
 resistanceScenario("resistance-ctrl-forces", catches: ["F12"], pushPoints: 60, control: true, expectCross: true)
 
+/// Two pushes of 100 points against resistance 150 with a pause between them: the pointer crosses
+/// only when the pause is shorter than the reset time, so the first push still counts.
+func pauseScenario(_ name: String, reset: Double, pause: Double, expectCross: Bool) {
+    var config = base
+    config.resistance = 150
+    config.resistanceReset = reset
+    run(name, catches: ["F20"], config: config) { p in
+        guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+        let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
+        let start = CGPoint(x: p.right.frame.minX + 20, y: y)
+        place(start)
+        let first = push(dx: -5, dy: 0, count: counts(120) / 5)
+        guard !p.left.containsPoint(first) else { return (false, "crossed during the first push", start, first) }
+        sleep(pause)
+        let end = push(dx: -5, dy: 0, count: counts(100) / 5)
+        let crossed = p.left.containsPoint(end)
+        let ok = expectCross ? crossed : (!crossed && end.x <= p.right.frame.minX + 3)
+        return (ok, String(format: "reset %.2f s, pause %.2f s + 0.15 s settle: end (%.1f, %.1f)", reset, pause, end.x, end.y), start, end)
+    }
+}
+pauseScenario("resistance-pause-keeps", reset: 2.0, pause: 0.65, expectCross: true)
+pauseScenario("resistance-pause-resets", reset: 0.3, pause: 0.3, expectCross: false)
+
 var looping = base
 looping.loopHorizontal = true
 run("loop-outer-edge", catches: ["F13"], config: looping) { p in

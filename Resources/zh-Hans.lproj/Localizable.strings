@@ -61,7 +61,9 @@
 
 "Border resistance" = "边界阻力";
 "Push needed" = "需要推动";
-"At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause of 0.6 s starts the count again. Hold Control to cross at once. 100 to 200 suits most people." = "光标到达与另一块屏相接的边时会先停住，继续朝外推够这个距离才会过去；停顿 0.6 秒后重新计算。按住 Control 可以立即穿过。一般设 100 到 200 比较顺手，0 表示关闭。";
+"At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause longer than the reset time starts the count again; raise it if you push in short strokes. Hold Control to cross at once. 100 to 200 points suits most people." = "光标到达与另一块屏相接的边时会先停住，继续朝外推够这个距离才会过去。中途停顿超过「清零时间」，累计会从头算；习惯一小下一小下推的话，可以调长一点。按住 Control 可以立即穿过。阻力一般设 100 到 200 点比较顺手，0 表示关闭。";
+"Reset after a pause of" = "清零时间";
+"s" = "秒";
 
 "Corner crossing" = "角落容差";
 "Tolerance" = "容差";

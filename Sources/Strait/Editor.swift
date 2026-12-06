@@ -490,9 +490,13 @@ private struct CrossingPage: View {
 
     var body: some View {
         Card("Border resistance", symbol: "hand.raised",
-             footer: Text("At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause of 0.6 s starts the count again. Hold Control to cross at once. 100 to 200 suits most people.")) {
+             footer: Text("At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause longer than the reset time starts the count again; raise it if you push in short strokes. Hold Control to cross at once. 100 to 200 points suits most people.")) {
             SliderRow("Push needed", value: $model.draft.resistance, range: 0...400, step: 10,
                       unit: String(localized: "points"), zeroIsOff: true)
+            Divider()
+            SliderRow("Reset after a pause of", value: $model.draft.resistanceReset, range: 0.2...2, step: 0.1,
+                      unit: String(localized: "s"))
+                .disabled(model.draft.resistance == 0)
         }
 
         Card("Corner crossing", symbol: "arrow.turn.down.right",
@@ -655,17 +659,17 @@ private struct SliderRow: View {
                     set: { value = ($0 / step).rounded() * step }),
                 in: range)
             HStack {
-                Text(verbatim: Self.format(range.lowerBound))
+                Text(verbatim: format(range.lowerBound))
                 Spacer()
-                Text(verbatim: Self.format(range.upperBound))
+                Text(verbatim: format(range.upperBound))
             }
             .font(.caption2)
             .foregroundStyle(.tertiary)
         }
     }
 
-    private static func format(_ v: Double) -> String {
-        v.formatted(.number.precision(.fractionLength(0)))
+    private func format(_ v: Double) -> String {
+        v.formatted(.number.precision(.fractionLength(step < 1 ? 1 : 0)))
     }
 }
 

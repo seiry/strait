@@ -16,7 +16,8 @@ Written from scratch, inspired by the feature set of [LittleBigMouse](https://gi
   arrangement would let the pointer through.
 - **Corner crossing**: a near miss of a neighbour's corner (configurable, in mm) still crosses.
 - **Looping**: leaving the outer edge of the layout re-enters on the far side (horizontal, vertical).
-- **Border resistance**: crossing needs a push of N points into the edge; hold Control to cross at once.
+- **Border resistance**: crossing needs a push of N points into the edge; a pause longer than the reset
+  time (0.6 s by default, adjustable) starts the count again; hold Control to cross at once.
 - **Viewing distance**: a display further away is scaled to look the same size.
 - **Layout editor**: drag displays on a canvas with edge snapping, crossable edges highlighted; size,
   bezels, distance and every crossing option in a glass inspector with sliders and explanations.

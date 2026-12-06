@@ -21,18 +21,24 @@ public struct EngineOptions: Equatable, Sendable {
     public var loopHorizontal: Bool
     public var loopVertical: Bool
     public var resistance: Double
+    public var resistanceReset: TimeInterval
 
-    public init(cornerCrossing: Double = 0, loopHorizontal: Bool = false, loopVertical: Bool = false, resistance: Double = 0) {
+    public init(
+        cornerCrossing: Double = 0, loopHorizontal: Bool = false, loopVertical: Bool = false,
+        resistance: Double = 0, resistanceReset: TimeInterval = StraitConfig().resistanceReset
+    ) {
         self.cornerCrossing = cornerCrossing
         self.loopHorizontal = loopHorizontal
         self.loopVertical = loopVertical
         self.resistance = resistance
+        self.resistanceReset = resistanceReset
     }
 
     public init(config: StraitConfig) {
         self.init(
             cornerCrossing: config.cornerCrossing, loopHorizontal: config.loopHorizontal,
-            loopVertical: config.loopVertical, resistance: config.resistance)
+            loopVertical: config.loopVertical, resistance: config.resistance,
+            resistanceReset: config.resistanceReset)
     }
 }
 
@@ -49,8 +55,6 @@ public final class Engine {
     /// A location this far from where the last report plus its motion should be came from a warp
     /// by someone else; the engine restarts from it.
     static let teleportPoints = 64.0
-    /// Pushing into a resisting border is forgotten after this long without a push.
-    static let resistanceIdle: TimeInterval = 0.6
     static let exactMatch = 0.5
 
     private var previous: CGPoint?
@@ -116,7 +120,7 @@ public final class Engine {
 
         if let neighbour = neighbour(of: source, side: side, exitMM: exitMM, motion: motionMM) {
             if options.resistance > 0 && !force() {
-                if now - lastPush > Self.resistanceIdle { pushed = 0 }
+                if now - lastPush > options.resistanceReset { pushed = 0 }
                 lastPush = now
                 pushed += abs(side.isHorizontal ? delta.dx : delta.dy)
                 if pushed < options.resistance {

@@ -29,6 +29,7 @@ E2E scenario that catches it (`strait-e2e`), or says why no automated check can.
 | F10 | Corner crossing snaps even when the gap is wider than the configured distance | `corner-within`, `corner-beyond` |
 | F11 | Border resistance never releases, or releases on the first event | `resistance-holds`, `resistance-releases` |
 | F12 | Control does not force through resistance | `resistance-ctrl-forces` |
+| F20 | The resistance reset time is ignored: a pause shorter than it clears the push, or a longer one keeps it | `resistance-pause-keeps`, `resistance-pause-resets` |
 | F13 | Looping wraps at an inner edge (one with a neighbour) instead of only at the outer boundary | `loop-outer-edge`, `straight-cross-mid` with looping on |
 
 ## Lifecycle

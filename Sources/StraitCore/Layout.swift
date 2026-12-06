@@ -75,20 +75,23 @@ public struct StraitConfig: Codable, Equatable, Sendable {
     public var loopVertical: Bool
     /// Points of push a border absorbs before letting the pointer through. 0 is off.
     public var resistance: Double
+    /// Seconds without a push after which a resisting border forgets the push so far.
+    public var resistanceReset: Double
     /// Viewing distance, in mm, at which a display keeps its real size.
     public var referenceDistance: Double
     public var displays: [DisplayLayout]
 
     public init(
         enabled: Bool = true, cornerCrossing: Double = 0, loopHorizontal: Bool = false,
-        loopVertical: Bool = false, resistance: Double = 0, referenceDistance: Double = 600,
-        displays: [DisplayLayout] = []
+        loopVertical: Bool = false, resistance: Double = 0, resistanceReset: Double = 0.6,
+        referenceDistance: Double = 600, displays: [DisplayLayout] = []
     ) {
         self.enabled = enabled
         self.cornerCrossing = cornerCrossing
         self.loopHorizontal = loopHorizontal
         self.loopVertical = loopVertical
         self.resistance = resistance
+        self.resistanceReset = resistanceReset
         self.referenceDistance = referenceDistance
         self.displays = displays
     }
@@ -101,6 +104,7 @@ public struct StraitConfig: Codable, Equatable, Sendable {
         loopHorizontal = try c.decodeIfPresent(Bool.self, forKey: .loopHorizontal) ?? defaults.loopHorizontal
         loopVertical = try c.decodeIfPresent(Bool.self, forKey: .loopVertical) ?? defaults.loopVertical
         resistance = try c.decodeIfPresent(Double.self, forKey: .resistance) ?? defaults.resistance
+        resistanceReset = try c.decodeIfPresent(Double.self, forKey: .resistanceReset) ?? defaults.resistanceReset
         referenceDistance =
             try c.decodeIfPresent(Double.self, forKey: .referenceDistance) ?? defaults.referenceDistance
         displays = try c.decodeIfPresent([DisplayLayout].self, forKey: .displays) ?? []
