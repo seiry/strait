@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 identity="${STRAIT_SIGN_IDENTITY:-Strait Local Signing}"
+version="${STRAIT_VERSION:-$(TZ=Asia/Shanghai date +%Y%m%d%H%M)}"
 app="$root/build/Strait.app"
 
 cd "$root"
@@ -14,6 +15,8 @@ staging="$root/build/Strait.app.next"
 rm -rf "$staging"
 mkdir -p "$staging/Contents/MacOS" "$staging/Contents/Resources"
 cp Resources/Info.plist "$staging/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$version" "$staging/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$version" "$staging/Contents/Info.plist"
 cp -R Resources/*.lproj "$staging/Contents/Resources/"
 icon_plist="$(mktemp)"
 if ! icon_log=$(xcrun actool Resources/AppIcon.icon --compile "$staging/Contents/Resources" \

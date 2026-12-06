@@ -30,8 +30,9 @@ An independent, from-scratch reimplementation of the ideas in
 
 ## Install
 
-Download `Strait.zip` from the [latest release](https://github.com/seiry/strait/releases/latest),
-unzip it and move `Strait.app` to `/Applications`. Release builds are signed ad hoc and not notarized,
+Every push to `main` publishes a release whose version is its build time, `YYYYMMDDHHmm` in UTC+8
+(for example `202612062315`). Download `Strait-<version>.zip` from the
+[latest release](https://github.com/seiry/strait/releases/latest), unzip it and move `Strait.app` to `/Applications`. Release builds are signed ad hoc and not notarized,
 so macOS blocks the first launch: open it once, then choose **Open Anyway** in System Settings >
 Privacy & Security (or run `xattr -dr com.apple.quarantine /Applications/Strait.app`). Grant
 Accessibility access when asked; an ad hoc build needs the grant again after each update.
@@ -99,6 +100,12 @@ Strait would not exist without [LittleBigMouse](https://github.com/mgth/LittleBi
 layout in millimetres, bezel compensation, blocked edges, corner crossing, looping and border
 resistance. Thanks also to [alextirgard00n](https://github.com/alextirgard00n/LittleBigMouse-Mac),
 whose macOS port showed the idea working on a Mac. Thank you both.
+
+Before Strait, its author used [macos-mouse-crossing](https://github.com/svintit/macos-mouse-crossing)
+by [Traian Svinti](https://github.com/svintit) (MIT), a Hammerspoon kit with a small C module that
+maps the pointer by physical millimetres. Living with it proved the idea on this desk, and working
+on it taught the lesson Strait is built on: an event tap at the HID level cannot hold the pointer at
+an edge, a session tap can. Strait shares no code with it either. Thank you.
 
 Strait is not a port or a fork. It is an independent implementation written from scratch in Swift
 and contains no code from LittleBigMouse or its macOS port; only their public descriptions of the
