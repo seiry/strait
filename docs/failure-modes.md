@@ -1,0 +1,43 @@
+# Failure modes
+
+Every way pointer crossing can go wrong, written before the engine. Each line names the
+E2E scenario that catches it (`strait-e2e`), or says why no automated check can.
+
+## Crossing position
+
+| # | Failure | Caught by |
+|---|---|---|
+| F1 | Crossing keeps the logical (pixel) height instead of the physical one, so the pointer jumps up or down at the border | `straight-cross-mid`, `straight-cross-back` |
+| F2 | Physical position maps through the wrong display's scale (source vs target mm per point) | `straight-cross-back` (inverse direction must land where the forward one started) |
+| F3 | A diagonal move ignores the bezel gap, so a line drawn across the border bends | `diagonal-through-bezel` |
+| F4 | The crossing lands on the outermost pixel row and immediately re-crosses on the next event | `straight-cross-mid` keeps moving after the crossing and checks travel continues on the target |
+| F5 | Fast motion (large deltas) skips the edge test and crosses where it should block | `fast-push-blocked` |
+
+## Blocking and holding
+
+| # | Failure | Caught by |
+|---|---|---|
+| F6 | Where no display is physically beside the edge, macOS's own arrangement lets the pointer through (the Hammerspoon kit's HID-tap bug) | `blocked-unmatched-edge` |
+| F7 | A free edge in the system arrangement pins the pointer, and the engine never sees the push, so a physical neighbour is unreachable | `cross-from-free-edge` |
+| F8 | Holding the pointer leaves the event location stale, so the app under the pointer sees a different point than the one drawn | Not automatable without a target app; the tap stamps every held or warped event (code review) |
+| F9 | A pull-back loops: warp, then the warp's own report is treated as new motion | `blocked-unmatched-edge` repeats the push 40 times and checks the pointer never leaves the edge |
+
+## Options
+
+| # | Failure | Caught by |
+|---|---|---|
+| F10 | Corner crossing snaps even when the gap is wider than the configured distance | `corner-within`, `corner-beyond` |
+| F11 | Border resistance never releases, or releases on the first event | `resistance-holds`, `resistance-releases` |
+| F12 | Control does not force through resistance | `resistance-ctrl-forces` |
+| F13 | Looping wraps at an inner edge (one with a neighbour) instead of only at the outer boundary | `loop-outer-edge`, `straight-cross-mid` with looping on |
+
+## Lifecycle
+
+| # | Failure | Caught by |
+|---|---|---|
+| F14 | macOS disables the tap after a slow callback and crossing silently stops | Tap re-enables on `kCGEventTapDisabledByTimeout`; status shows it (manual check) |
+| F15 | A display is plugged, unplugged or rearranged and the engine keeps stale frames | Display reconfiguration callback rebuilds the runtime layout; manual check by unplugging |
+| F16 | A display missing from the config stops all mapping | Unknown displays are added with EDID size and placed by the system arrangement (manual check) |
+| F17 | The app is not trusted for Accessibility, the tap fails, and nothing says so | Menu bar shows the state and prompts; retried every 2 s |
+| F18 | A game detaches the cursor (deltas move, location frozen) and the engine warps it | Location unchanged under motion passes through untouched (code review) |
+| F19 | The E2E run leaves the user's config or pointer changed | Harness restores config and pointer in a `defer`, even on failure |

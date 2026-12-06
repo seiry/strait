@@ -1,0 +1,369 @@
+import CShims
+import CoreGraphics
+import Foundation
+import StraitCore
+
+// End-to-end check of a running Strait.app: posts real relative HID moves, reads where the
+// pointer ends, and writes build/e2e-report.json. Needs two displays side by side.
+
+let directory = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Library/Application Support/Strait", isDirectory: true)
+let configURL = directory.appendingPathComponent("config.json")
+let statusURL = directory.appendingPathComponent("status.json")
+let reportURL = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "build/e2e-report.json")
+
+struct Failure: Error, CustomStringConvertible {
+    let description: String
+}
+
+struct Result: Codable {
+    var name: String
+    var catches: [String]
+    var passed: Bool
+    var skipped: Bool
+    var detail: String
+    var start: [Double]?
+    var end: [Double]?
+}
+
+func readStatus() throws -> [String: Any] {
+    let data = try Data(contentsOf: statusURL)
+    guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        throw Failure(description: "status.json is not an object")
+    }
+    return object
+}
+
+func pointer() -> CGPoint {
+    CGEvent(source: nil)?.location ?? .zero
+}
+
+func sleep(_ seconds: Double) {
+    Thread.sleep(forTimeInterval: seconds)
+}
+
+func modification(of url: URL) -> Double {
+    ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+}
+
+func write(_ config: StraitConfig) throws {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try encoder.encode(config).write(to: configURL, options: .atomic)
+    let written = modification(of: configURL)
+    let deadline = Date().addingTimeInterval(4)
+    while Date() < deadline {
+        if let loaded = try? readStatus()["configModified"] as? Double, abs(loaded - written) < 0.001 { return }
+        sleep(0.1)
+    }
+    throw Failure(description: "Strait did not reload the config within 4 s")
+}
+
+func place(_ p: CGPoint) {
+    CGWarpMouseCursorPosition(p)
+    CGAssociateMouseAndMouseCursorPosition(1)
+    sleep(0.25)
+    _ = strait_hid_post_move(0, 0, false)
+    sleep(0.05)
+}
+
+/// Posts `count` moves of (dx, dy) counts at 125 Hz and returns where the pointer ends.
+func push(dx: Int32, dy: Int32, count: Int, control: Bool = false) -> CGPoint {
+    for _ in 0..<count {
+        _ = strait_hid_post_move(dx, dy, control)
+        sleep(0.008)
+    }
+    sleep(0.15)
+    return pointer()
+}
+
+// MARK: - Setup
+
+guard strait_hid_open() else {
+    print("Cannot open the HID event driver (needs Accessibility for this terminal).")
+    exit(2)
+}
+_ = strait_disable_warp_suppression()
+
+let status = try readStatus()
+guard status["trusted"] as? Bool == true, status["tapRunning"] as? Bool == true else {
+    print("Strait is not running with Accessibility access: \(status)")
+    exit(2)
+}
+let originalData = try Data(contentsOf: configURL)
+let original = try JSONDecoder().decode(StraitConfig.self, from: originalData)
+let originalPointer = pointer()
+
+var results: [Result] = []
+
+func restore() {
+    try? originalData.write(to: configURL, options: .atomic)
+    CGWarpMouseCursorPosition(originalPointer)
+    CGAssociateMouseAndMouseCursorPosition(1)
+    strait_hid_close()
+}
+
+func finish() -> Never {
+    restore()
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try? FileManager.default.createDirectory(at: reportURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? encoder.encode(results).write(to: reportURL)
+    let failed = results.filter { !$0.passed && !$0.skipped }
+    for r in results {
+        let mark = r.skipped ? "SKIP" : (r.passed ? "PASS" : "FAIL")
+        print("\(mark)  \(r.name) [\(r.catches.joined(separator: ","))]  \(r.detail)")
+    }
+    print("\(results.count - failed.count)/\(results.count) passed or skipped; report: \(reportURL.path)")
+    exit(failed.isEmpty ? 0 : 1)
+}
+
+signal(SIGINT) { _ in
+    restore()
+    exit(130)
+}
+
+// MARK: - Geometry from the running app
+
+struct Pair {
+    var left: RuntimeDisplay
+    var right: RuntimeDisplay
+}
+
+func runtimeDisplays(_ config: StraitConfig) throws -> [RuntimeDisplay] {
+    let status = try readStatus()
+    guard let displays = status["displays"] as? [[String: Any]] else { throw Failure(description: "no displays in status") }
+    return displays.compactMap { d in
+        guard let id = d["id"] as? UInt32, let f = d["frame"] as? [Double], let p = d["panel"] as? [Double] else { return nil }
+        let panel = CGRect(x: p[0], y: p[1], width: p[2], height: p[3])
+        let layout = config.displays.first { abs($0.panel(reference: config.referenceDistance).minX - panel.minX) < 0.01 && abs($0.panel(reference: config.referenceDistance).minY - panel.minY) < 0.01 }
+        let outer = layout?.outer(reference: config.referenceDistance) ?? panel
+        return RuntimeDisplay(id: id, frame: CGRect(x: f[0], y: f[1], width: f[2], height: f[3]), panel: panel, outer: outer)
+    }
+}
+
+func pair(_ config: StraitConfig) throws -> Pair {
+    let displays = try runtimeDisplays(config).sorted { $0.frame.minX < $1.frame.minX }
+    guard displays.count == 2, displays[0].frame.maxX == displays[1].frame.minX,
+          displays[0].panel.maxX <= displays[1].panel.minX + 1
+    else { throw Failure(description: "needs exactly two displays side by side, left to right in both the system arrangement and the layout") }
+    return Pair(left: displays[0], right: displays[1])
+}
+
+/// The y on `to` at the same physical height as `y` on `from`.
+func mapY(_ y: Double, from: RuntimeDisplay, to: RuntimeDisplay) -> Double {
+    let mm = from.toMillimetres(CGPoint(x: from.frame.minX, y: y)).y
+    return to.toPoints(CGPoint(x: to.panel.minX, y: mm)).y
+}
+
+func pointsY(_ mm: Double, on d: RuntimeDisplay) -> Double {
+    d.toPoints(CGPoint(x: d.panel.minX, y: mm)).y
+}
+
+// MARK: - Scenarios
+
+func run(_ name: String, catches: [String], config: StraitConfig, _ body: (Pair) throws -> (Bool, String, CGPoint?, CGPoint?)) {
+    do {
+        try write(config)
+        let p = try pair(config)
+        let (passed, detail, start, end) = try body(p)
+        results.append(Result(name: name, catches: catches, passed: passed, skipped: false, detail: detail,
+                              start: start.map { [$0.x, $0.y] }, end: end.map { [$0.x, $0.y] }))
+    } catch let failure as Failure where failure.description.hasPrefix("skip:") {
+        results.append(Result(name: name, catches: catches, passed: true, skipped: true, detail: String(failure.description.dropFirst(5))))
+    } catch {
+        results.append(Result(name: name, catches: catches, passed: false, skipped: false, detail: "\(error)"))
+    }
+}
+
+func skip(_ why: String) -> Failure { Failure(description: "skip:" + why) }
+
+func near(_ a: Double, _ b: Double, _ tolerance: Double) -> Bool { abs(a - b) <= tolerance }
+
+var base = original
+base.enabled = true
+base.cornerCrossing = 0
+base.resistance = 0
+base.loopHorizontal = false
+base.loopVertical = false
+
+// Gain: points of travel per HID count, measured inside the right display.
+var gain = 1.0
+do {
+    try write(base)
+    let p = try pair(base)
+    let start = CGPoint(x: p.right.frame.midX, y: p.right.frame.midY)
+    place(start)
+    let end = push(dx: -5, dy: 0, count: 20)
+    gain = max(abs(end.x - start.x) / 100, 0.05)
+    results.append(Result(name: "gain-control", catches: [], passed: true, skipped: false,
+                          detail: String(format: "%.3f points per count", gain), start: [start.x, start.y], end: [end.x, end.y]))
+} catch {
+    results.append(Result(name: "gain-control", catches: [], passed: false, skipped: false, detail: "\(error)"))
+    finish()
+}
+
+/// Counts needed to travel `points` at the measured gain.
+func counts(_ points: Double) -> Int { max(1, Int((points / gain).rounded(.up))) }
+
+func overlapMM(_ p: Pair) -> ClosedRange<Double>? {
+    let low = max(p.left.panel.minY, p.right.panel.minY)
+    let high = min(p.left.panel.maxY, p.right.panel.maxY)
+    return low < high ? low...high : nil
+}
+
+func crossLeft(_ p: Pair, startY: Double) -> (CGPoint, CGPoint) {
+    let start = CGPoint(x: p.right.frame.minX + 40, y: startY)
+    place(start)
+    let step: Int32 = 5
+    let travel = 140.0
+    let end = push(dx: -step, dy: 0, count: counts(travel) / Int(step) + 1)
+    return (start, end)
+}
+
+run("straight-cross-mid", catches: ["F1", "F4"], config: base) { p in
+    guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+    let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
+    let (start, end) = crossLeft(p, startY: y)
+    let expected = mapY(y, from: p.right, to: p.left)
+    let onLeft = p.left.containsPoint(end)
+    let travelled = end.x < p.left.frame.maxX - 20
+    return (onLeft && near(end.y, expected, 3) && travelled,
+            String(format: "end y %.1f, expected %.1f; %.0f points past the border", end.y, expected, p.left.frame.maxX - end.x), start, end)
+}
+
+run("straight-cross-back", catches: ["F2"], config: base) { p in
+    guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+    let y = pointsY(overlap.lowerBound + (overlap.upperBound - overlap.lowerBound) * 0.3, on: p.left)
+    let start = CGPoint(x: p.left.frame.maxX - 40, y: y)
+    place(start)
+    let forward = push(dx: 5, dy: 0, count: counts(140) / 5 + 1)
+    let back = push(dx: -5, dy: 0, count: counts(abs(forward.x - p.right.frame.minX) + 40) / 5)
+    let ok = p.right.containsPoint(forward) && p.left.containsPoint(back) && near(back.y, y, 3)
+    return (ok, String(format: "out %.1f -> back %.1f (start %.1f)", forward.y, back.y, y), start, back)
+}
+
+func unmatchedLeftEdgeY(_ p: Pair, margin: Double = 25) -> Double? {
+    if p.right.panel.minY + margin < p.left.panel.minY {
+        return pointsY((p.right.panel.minY + p.left.panel.minY) / 2, on: p.right)
+    }
+    if p.right.panel.maxY - margin > p.left.panel.maxY {
+        return pointsY((p.right.panel.maxY + p.left.panel.maxY) / 2, on: p.right)
+    }
+    return nil
+}
+
+run("blocked-unmatched-edge", catches: ["F6", "F9"], config: base) { p in
+    guard let y = unmatchedLeftEdgeY(p) else { throw skip("the right display has no edge without a physical neighbour") }
+    let start = CGPoint(x: p.right.frame.minX + 30, y: y)
+    place(start)
+    let end = push(dx: -5, dy: 0, count: 40 + counts(30) / 5)
+    let ok = p.right.containsPoint(end) && end.x <= p.right.frame.minX + 1 && near(end.y, y, 1)
+    return (ok, String(format: "end (%.1f, %.1f)", end.x, end.y), start, end)
+}
+
+run("fast-push-blocked", catches: ["F5"], config: base) { p in
+    guard let y = unmatchedLeftEdgeY(p) else { throw skip("the right display has no edge without a physical neighbour") }
+    let start = CGPoint(x: p.right.frame.minX + 200, y: y)
+    place(start)
+    let end = push(dx: -80, dy: 0, count: 8)
+    let ok = p.right.containsPoint(end) && end.x <= p.right.frame.minX + 1
+    return (ok, String(format: "end (%.1f, %.1f)", end.x, end.y), start, end)
+}
+
+run("cross-from-free-edge", catches: ["F7"], config: base) { p in
+    let systemLow = max(p.left.frame.minY, p.right.frame.minY)
+    let systemHigh = min(p.left.frame.maxY, p.right.frame.maxY)
+    let candidates = stride(from: p.left.frame.minY + 5, to: p.left.frame.maxY - 5, by: 5).filter { y in
+        let outsideSystem = y < systemLow || y >= systemHigh
+        let mm = p.left.toMillimetres(CGPoint(x: p.left.frame.minX, y: y)).y
+        return outsideSystem && mm > p.right.panel.minY + 2 && mm < p.right.panel.maxY - 2
+    }
+    guard let y = candidates.first else { throw skip("no free edge in the system arrangement faces a physical neighbour") }
+    let start = CGPoint(x: p.left.frame.maxX - 30, y: y)
+    place(start)
+    let end = push(dx: 5, dy: 0, count: counts(120) / 5 + 1)
+    let expected = mapY(y, from: p.left, to: p.right)
+    return (p.right.containsPoint(end) && near(end.y, expected, 3),
+            String(format: "end y %.1f, expected %.1f", end.y, expected), start, end)
+}
+
+run("diagonal-through-bezel", catches: ["F3"], config: base) { p in
+    guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+    let gapMM = p.right.panel.minX - p.left.panel.maxX
+    guard gapMM > 5 else { throw skip("panels closer than 5 mm: a diagonal shows no bezel effect") }
+    let startMM = overlap.lowerBound + (overlap.upperBound - overlap.lowerBound) * 0.25
+    let start = CGPoint(x: p.right.frame.minX + 40, y: pointsY(startMM, on: p.right))
+    place(start)
+    let end = push(dx: -6, dy: 3, count: counts(160) / 6 + 1)
+    guard p.left.containsPoint(end) else { return (false, String(format: "did not cross: (%.1f, %.1f)", end.x, end.y), start, end) }
+    let r = 3.0 / -6.0
+    let exitY = start.y + r * (p.right.frame.minX - start.x)
+    let exitMM = p.right.toMillimetres(CGPoint(x: p.right.frame.minX, y: exitY)).y
+    let slopeMM = (3 * p.right.panel.height / p.right.frame.height) / (6 * p.right.panel.width / p.right.frame.width)
+    let entryY = pointsY(exitMM + slopeMM * gapMM, on: p.left)
+    let observedEntryY = end.y - r * (end.x - (p.left.frame.maxX - 1))
+    let withoutBezel = pointsY(exitMM, on: p.left)
+    return (near(observedEntryY, entryY, 3),
+            String(format: "entry y %.1f, expected %.1f (%.1f if the bezel were ignored)", observedEntryY, entryY, withoutBezel), start, end)
+}
+
+func cornerScenario(_ name: String, crossing: Double, expectCross: Bool) {
+    var config = base
+    config.cornerCrossing = crossing
+    run(name, catches: ["F10"], config: config) { p in
+        guard p.right.panel.minY + 30 < p.left.panel.minY else { throw skip("the left display does not start lower than the right one") }
+        let missMM = 15.0
+        let y = pointsY(p.left.panel.minY - missMM, on: p.right)
+        let start = CGPoint(x: p.right.frame.minX + 30, y: y)
+        place(start)
+        let end = push(dx: -5, dy: 0, count: counts(120) / 5 + 1)
+        let crossed = p.left.containsPoint(end)
+        let atCorner = near(end.y, p.left.frame.minY, 2)
+        let ok = expectCross ? (crossed && atCorner) : (!crossed && p.right.containsPoint(end))
+        return (ok, String(format: "miss %.0f mm, corner crossing %.0f mm: end (%.1f, %.1f)", missMM, crossing, end.x, end.y), start, end)
+    }
+}
+cornerScenario("corner-within", crossing: 25, expectCross: true)
+cornerScenario("corner-beyond", crossing: 8, expectCross: false)
+
+func resistanceScenario(_ name: String, catches: [String], pushPoints: Double, control: Bool, expectCross: Bool) {
+    var config = base
+    config.resistance = 150
+    run(name, catches: catches, config: config) { p in
+        guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+        let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
+        let start = CGPoint(x: p.right.frame.minX + 20, y: y)
+        place(start)
+        let end = push(dx: -5, dy: 0, count: counts(20 + pushPoints) / 5, control: control)
+        let crossed = p.left.containsPoint(end)
+        let ok = expectCross ? crossed : (!crossed && end.x <= p.right.frame.minX + 1)
+        return (ok, String(format: "pushed ~%.0f points (resistance 150)%@: end (%.1f, %.1f)", pushPoints, control ? " with Control" : "", end.x, end.y), start, end)
+    }
+}
+resistanceScenario("resistance-holds", catches: ["F11"], pushPoints: 80, control: false, expectCross: false)
+resistanceScenario("resistance-releases", catches: ["F11"], pushPoints: 320, control: false, expectCross: true)
+resistanceScenario("resistance-ctrl-forces", catches: ["F12"], pushPoints: 60, control: true, expectCross: true)
+
+var looping = base
+looping.loopHorizontal = true
+run("loop-outer-edge", catches: ["F13"], config: looping) { p in
+    guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+    let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
+    let start = CGPoint(x: p.right.frame.maxX - 30, y: y)
+    place(start)
+    let end = push(dx: 5, dy: 0, count: counts(100) / 5 + 1)
+    let expected = mapY(y, from: p.right, to: p.left)
+    let ok = p.left.containsPoint(end) && end.x < p.left.frame.minX + 120 && near(end.y, expected, 3)
+    return (ok, String(format: "end (%.1f, %.1f), expected near the left edge at y %.1f", end.x, end.y, expected), start, end)
+}
+run("loop-keeps-inner-crossing", catches: ["F13"], config: looping) { p in
+    guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+    let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
+    let (start, end) = crossLeft(p, startY: y)
+    let expected = mapY(y, from: p.right, to: p.left)
+    return (p.left.containsPoint(end) && near(end.y, expected, 3) && end.x > p.left.frame.maxX - 400,
+            String(format: "end (%.1f, %.1f)", end.x, end.y), start, end)
+}
+
+finish()
