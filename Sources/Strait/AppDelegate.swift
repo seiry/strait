@@ -17,6 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshIcon()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openEditor()
+        return false
+    }
+
     private func refreshIcon() {
         let symbol: String
         if !controller.trusted {
@@ -104,9 +109,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if editorWindow == nil {
             let model = EditorModel(controller: controller)
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 980, height: 620),
-                styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+                contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
+                styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+                backing: .buffered, defer: false)
             window.title = String(localized: "Strait Layout")
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.appearance = NSAppearance(named: .darkAqua)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: EditorView(model: model))
             window.center()

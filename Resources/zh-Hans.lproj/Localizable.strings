@@ -14,29 +14,13 @@
 "macOS refused the new arrangement." = "macOS 拒绝了新的排列。";
 "Display %@" = "显示器 %@";
 
-/* Layout editor */
+/* Layout editor: canvas and toolbar */
 "Strait Layout" = "Strait 布局";
-"not connected" = "未连接";
-"Width (mm)" = "宽度（mm）";
-"Height (mm)" = "高度（mm）";
-"EDID reports %.1f × %.1f mm" = "EDID 报告 %.1f × %.1f mm";
-"X (mm)" = "X（mm）";
-"Y (mm)" = "Y（mm）";
-"Bezel (mm)" = "边框（mm）";
-"Top" = "上";
-"Right" = "右";
-"Bottom" = "下";
-"Left" = "左";
-"Viewing distance" = "观看距离";
-"Distance (mm, 0 = real size)" = "距离（mm，0 不缩放）";
-"Forget This Display" = "忘记这台显示器";
-"Behaviour" = "行为";
-"Corner crossing (mm, 0 = off)" = "角落容差（mm，0 关闭）";
-"Border resistance (points, 0 = off)" = "边界阻力（点，0 关闭）";
-"Loop left and right" = "左右循环";
-"Loop top and bottom" = "上下循环";
-"Reference distance (mm)" = "参考距离（mm）";
-"Hold Control to pass a resisting border. Edges with no display physically beside them always block." = "按住 Control 可直接穿过有阻力的边界。物理上旁边没有显示器的边始终挡住光标。";
+"Drag displays to where they sit on your desk; edges snap together." = "把显示器拖到它们在桌上的实际位置，靠近时边缘会自动吸附。";
+"Not connected" = "未连接";
+"Connected" = "已连接";
+"Crossable edge" = "可跨屏的边";
+"Unsaved changes" = "有未保存的修改";
 "Revert" = "还原";
 "Save" = "保存";
 "Save & Arrange" = "保存并调整排列";
@@ -44,3 +28,52 @@
 "Reverted to the running layout." = "已还原为当前运行的布局。";
 "Saved; system arrangement now matches." = "已保存，系统排列已同步。";
 "Saved, but macOS refused the arrangement." = "已保存，但 macOS 拒绝了新的排列。";
+
+/* Layout editor: inspector */
+"Display" = "显示器";
+"Crossing" = "跨屏行为";
+"Select a display on the left." = "在左侧选择一台显示器。";
+"Off" = "关闭";
+"points" = "点";
+
+"Size" = "尺寸";
+"Width" = "宽度";
+"Height" = "高度";
+"Use EDID Size" = "使用 EDID 尺寸";
+"Forget This Display" = "忘记这台显示器";
+"Measure the visible area without the bezel; a ruler is the most accurate." = "填屏幕可视区域（不含边框）的实际尺寸，用尺子量最准。";
+"Measure the visible area without the bezel; a ruler is the most accurate. EDID reports %.1f × %.1f mm, which is often wrong." = "填屏幕可视区域（不含边框）的实际尺寸，用尺子量最准。显示器自报（EDID）的是 %.1f × %.1f mm，经常不准。";
+
+"Position" = "位置";
+"Where the panel's top-left corner sits on your desk, in mm. Dragging it on the left is usually easier." = "屏幕可视区域左上角在桌面上的位置，单位 mm。通常直接在左边拖动更方便。";
+
+"Bezel" = "边框";
+"Top" = "上";
+"Right" = "右";
+"Bottom" = "下";
+"Left" = "左";
+"The dark border around the visible area. A diagonal move carries on across both bezels at the same angle, so the pointer lands where your eye expects." = "可视区域外那圈黑边的宽度。斜着跨屏时，光标会按同样的角度越过两块屏的边框，落点和视线一致。";
+
+"Viewing distance" = "观看距离";
+"Scale by viewing distance" = "按观看距离缩放";
+"Distance" = "距离";
+"Turn on when this display is further from your eyes than the others. It shrinks in the layout by reference distance ÷ viewing distance, so crossing follows the size you see." = "这块屏离眼睛比其他屏远时打开。它在布局里按「参考距离 ÷ 观看距离」缩小，光标按你眼里看到的大小跨屏。";
+
+"Border resistance" = "边界阻力";
+"Push needed" = "需要推动";
+"At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause of 0.6 s starts the count again. Hold Control to cross at once. 100 to 200 suits most people." = "光标到达与另一块屏相接的边时会先停住，继续朝外推够这个距离才会过去；停顿 0.6 秒后重新计算。按住 Control 可以立即穿过。一般设 100 到 200 比较顺手，0 表示关闭。";
+
+"Corner crossing" = "角落容差";
+"Tolerance" = "容差";
+"When the pointer leaves just past a neighbour's corner, it still crosses if it misses by no more than this, landing on the nearest point. 0 means it must line up exactly." = "光标从边上出去时，如果刚好错过旁边显示器的角，只要偏差不超过这个距离，仍然会跨过去，落在最近的位置。0 表示必须正好对上。";
+
+"Looping" = "循环";
+"Left and right" = "左右循环";
+"Top and bottom" = "上下循环";
+"Leaving the outermost edge of the layout brings the pointer back on the far side. Applies only where no display lies beyond that edge." = "从整个布局的最外侧出去时，光标会从对侧回来。只在那一侧外面没有其他显示器时生效。";
+
+"Reference distance" = "参考距离";
+"Used only by displays with a viewing distance: at this distance a display keeps its real size." = "只对设置了观看距离的显示器起作用：在这个距离上，显示器保持实际尺寸。";
+
+"Blocked edges" = "阻挡";
+"Edges with no display physically beside them always stop the pointer. The green lines on the left mark where it can cross." = "物理上旁边没有显示器的边始终挡住光标。左侧的绿线标出了可以跨屏的位置。";

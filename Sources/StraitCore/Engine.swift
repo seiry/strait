@@ -43,7 +43,7 @@ public final class Engine {
     public let options: EngineOptions
 
     /// Outer (bezel) rectangles closer than this, in mm, count as touching.
-    static let adjacency = 12.0
+    public static let adjacency = 12.0
     /// A diagonal crossing never shifts more than this many mm sideways per mm of gap.
     static let maxSlope = 2.0
     /// A location this far from where the last report plus its motion should be came from a warp

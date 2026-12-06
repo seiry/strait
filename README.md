@@ -1,7 +1,8 @@
 # Strait
 
 A native macOS menu bar app that moves the pointer between displays by their physical size and
-position, not by the pixel grid macOS lays them out on. Pure Swift and SwiftUI, no dependencies.
+position, not by the pixel grid macOS lays them out on. Pure Swift and SwiftUI with Liquid Glass,
+no dependencies. Requires macOS 26 or later.
 
 Written from scratch, inspired by the feature set of [LittleBigMouse](https://github.com/mgth/LittleBigMouse)
 (Windows).
@@ -17,7 +18,9 @@ Written from scratch, inspired by the feature set of [LittleBigMouse](https://gi
 - **Looping**: leaving the outer edge of the layout re-enters on the far side (horizontal, vertical).
 - **Border resistance**: crossing needs a push of N points into the edge; hold Control to cross at once.
 - **Viewing distance**: a display further away is scaled to look the same size.
-- **Layout editor**: drag displays on a canvas with edge snapping; size, bezels and distance in an inspector.
+- **Layout editor**: drag displays on a canvas with edge snapping, crossable edges highlighted; size,
+  bezels, distance and every crossing option in a glass inspector with sliders and explanations.
+  Opening the app again while it runs brings up the editor, for when the menu bar icon is hidden.
 - **Match System Arrangement**: sets the macOS arrangement to follow the physical layout, so windows
   dragged across displays land where you expect.
 - Launch at login, enable and disable from the menu bar.

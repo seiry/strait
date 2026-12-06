@@ -1,8 +1,11 @@
+import AppKit
 import StraitCore
 import SwiftUI
 
 final class EditorModel: ObservableObject {
-    @Published var draft: StraitConfig
+    @Published var draft: StraitConfig {
+        didSet { if draft != oldValue { message = "" } }
+    }
     @Published var selection: String?
     @Published var message = ""
     let controller: Controller
@@ -13,17 +16,26 @@ final class EditorModel: ObservableObject {
         selection = controller.config.displays.first?.id
     }
 
-    var connectedIDs: Set<String> {
-        Set(controller.connected.map(\.uuid))
+    var isDirty: Bool {
+        var compared = draft
+        compared.enabled = controller.config.enabled
+        return compared != controller.config
+    }
+
+    private func connected(_ layout: DisplayLayout) -> ConnectedDisplay? {
+        controller.connected.first { $0.uuid == layout.uuid } ?? controller.connected.first { $0.name == layout.name }
     }
 
     func isConnected(_ layout: DisplayLayout) -> Bool {
-        if let uuid = layout.uuid { return connectedIDs.contains(uuid) }
-        return controller.connected.contains { $0.name == layout.name }
+        connected(layout) != nil
+    }
+
+    func isBuiltIn(_ layout: DisplayLayout) -> Bool {
+        connected(layout).map { CGDisplayIsBuiltin($0.id) != 0 } ?? false
     }
 
     func reported(_ layout: DisplayLayout) -> CGSize? {
-        controller.connected.first { $0.uuid == layout.uuid || $0.name == layout.name }?.reportedSize
+        connected(layout)?.reportedSize
     }
 
     func binding<T>(_ keyPath: WritableKeyPath<DisplayLayout, T>, fallback: T) -> Binding<T> {
@@ -43,7 +55,9 @@ final class EditorModel: ObservableObject {
     }
 
     func save() {
-        controller.update(draft)
+        var next = draft
+        next.enabled = controller.config.enabled
+        controller.update(next)
         draft = controller.config
         message = String(localized: "Saved.")
     }
@@ -55,7 +69,8 @@ final class EditorModel: ObservableObject {
 
     func saveAndArrange() {
         save()
-        message = controller.applyArrangement() ? String(localized: "Saved; system arrangement now matches.")
+        message = controller.applyArrangement()
+            ? String(localized: "Saved; system arrangement now matches.")
             : String(localized: "Saved, but macOS refused the arrangement.")
     }
 
@@ -94,19 +109,111 @@ final class EditorModel: ObservableObject {
         }
         return CGPoint(x: proposed.x + (bestX?.shift ?? 0), y: proposed.y + (bestY?.shift ?? 0))
     }
+
+    /// Segments, in mm, where two displays touch and a straight move crosses between them.
+    func crossableEdges() -> [(CGPoint, CGPoint)] {
+        let reference = draft.referenceDistance
+        let displays = draft.displays
+        var edges: [(CGPoint, CGPoint)] = []
+        for i in displays.indices {
+            for j in displays.indices where i < j {
+                let a = (outer: displays[i].outer(reference: reference), panel: displays[i].panel(reference: reference))
+                let b = (outer: displays[j].outer(reference: reference), panel: displays[j].panel(reference: reference))
+                for (first, second) in [(a, b), (b, a)] {
+                    if abs(second.outer.minX - first.outer.maxX) <= Engine.adjacency {
+                        let low = max(first.panel.minY, second.panel.minY)
+                        let high = min(first.panel.maxY, second.panel.maxY)
+                        let x = (first.outer.maxX + second.outer.minX) / 2
+                        if high > low { edges.append((CGPoint(x: x, y: low), CGPoint(x: x, y: high))) }
+                    }
+                    if abs(second.outer.minY - first.outer.maxY) <= Engine.adjacency {
+                        let low = max(first.panel.minX, second.panel.minX)
+                        let high = min(first.panel.maxX, second.panel.maxX)
+                        let y = (first.outer.maxY + second.outer.minY) / 2
+                        if high > low { edges.append((CGPoint(x: low, y: y), CGPoint(x: high, y: y))) }
+                    }
+                }
+            }
+        }
+        return edges
+    }
+}
+
+private enum Metrics {
+    static let inspectorWidth = 392.0
+    static let gutter = 16.0
+    static let titleBarHeight = 28.0
 }
 
 struct EditorView: View {
     @ObservedObject var model: EditorModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            LayoutCanvas(model: model)
-                .frame(minWidth: 520, minHeight: 420)
-            Divider()
-            Inspector(model: model)
-                .frame(width: 360)
+        ZStack {
+            Backdrop()
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Header()
+                    LayoutCanvas(model: model)
+                    Toolbar(model: model)
+                }
+                Inspector(model: model)
+                    .frame(width: Metrics.inspectorWidth)
+                    .padding([.top, .trailing, .bottom], Metrics.gutter)
+                    .padding(.top, Metrics.titleBarHeight)
+            }
         }
+        .ignoresSafeArea()
+        .frame(minWidth: 1000, minHeight: 660)
+    }
+}
+
+private struct Backdrop: View {
+    var body: some View {
+        MeshGradient(
+            width: 3, height: 3,
+            points: [
+                [0, 0], [0.5, 0], [1, 0],
+                [0, 0.5], [0.45, 0.55], [1, 0.5],
+                [0, 1], [0.5, 1], [1, 1],
+            ],
+            colors: [
+                Color(red: 0.07, green: 0.09, blue: 0.20), Color(red: 0.12, green: 0.10, blue: 0.30), Color(red: 0.05, green: 0.16, blue: 0.28),
+                Color(red: 0.10, green: 0.13, blue: 0.32), Color(red: 0.20, green: 0.16, blue: 0.42), Color(red: 0.06, green: 0.24, blue: 0.36),
+                Color(red: 0.05, green: 0.07, blue: 0.16), Color(red: 0.13, green: 0.09, blue: 0.26), Color(red: 0.04, green: 0.14, blue: 0.22),
+            ])
+            .overlay {
+                Canvas { context, size in
+                    let spacing = 24.0
+                    var dots = Path()
+                    for x in stride(from: spacing / 2, to: size.width, by: spacing) {
+                        for y in stride(from: spacing / 2, to: size.height, by: spacing) {
+                            dots.addEllipse(in: CGRect(x: x - 0.75, y: y - 0.75, width: 1.5, height: 1.5))
+                        }
+                    }
+                    context.fill(dots, with: .color(.white.opacity(0.10)))
+                }
+            }
+            .ignoresSafeArea()
+    }
+}
+
+private struct Header: View {
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Strait Layout").font(.title2.weight(.semibold))
+                Text("Drag displays to where they sit on your desk; edges snap together.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            Spacer()
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .padding(.top, Metrics.titleBarHeight + 12)
     }
 }
 
@@ -120,19 +227,29 @@ private struct LayoutCanvas: View {
             let bounds = model.draft.displays
                 .map { $0.outer(reference: reference) }
                 .reduce(CGRect.null) { $0.union($1) }
-            let margin = 40.0
+            let margin = 48.0
             let scale = bounds.isNull ? 1 : min(
                 (geometry.size.width - margin * 2) / max(bounds.width, 1),
                 (geometry.size.height - margin * 2) / max(bounds.height, 1))
             let offset = CGPoint(
                 x: (geometry.size.width - bounds.width * scale) / 2 - bounds.minX * scale,
                 y: (geometry.size.height - bounds.height * scale) / 2 - bounds.minY * scale)
+            let place = { (p: CGPoint) in CGPoint(x: offset.x + p.x * scale, y: offset.y + p.y * scale) }
 
             ZStack(alignment: .topLeading) {
-                Color(nsColor: .underPageBackgroundColor)
+                Color.clear.contentShape(Rectangle())
                 ForEach(model.draft.displays) { layout in
                     displayView(layout, scale: scale, offset: offset, reference: reference)
                 }
+                Path { path in
+                    for (start, end) in model.crossableEdges() {
+                        path.move(to: place(start))
+                        path.addLine(to: place(end))
+                    }
+                }
+                .stroke(Color.green, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .shadow(color: .green.opacity(0.9), radius: 8)
+                .allowsHitTesting(false)
             }
             .coordinateSpace(name: "canvas")
         }
@@ -144,24 +261,50 @@ private struct LayoutCanvas: View {
         let panel = layout.panel(reference: reference)
         let selected = model.selection == layout.id
         let connected = model.isConnected(layout)
+        let corner = min(10, max(4, outer.height * scale * 0.04))
+        let screen = LinearGradient(
+            colors: selected
+                ? [Color(red: 0.30, green: 0.55, blue: 1.0), Color(red: 0.55, green: 0.35, blue: 0.95)]
+                : [Color(red: 0.22, green: 0.30, blue: 0.48), Color(red: 0.30, green: 0.24, blue: 0.45)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
         ZStack {
-            RoundedRectangle(cornerRadius: 4)
-                .fill(Color.primary.opacity(connected ? 0.75 : 0.25))
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Color.black.opacity(0.88))
                 .frame(width: outer.width * scale, height: outer.height * scale)
-            Rectangle()
-                .fill(selected ? Color.accentColor.opacity(0.85) : Color.blue.opacity(connected ? 0.45 : 0.15))
+                .shadow(color: selected ? Color.accentColor.opacity(0.75) : .black.opacity(0.45), radius: selected ? 22 : 12, y: selected ? 0 : 8)
+            RoundedRectangle(cornerRadius: max(2, corner - 4), style: .continuous)
+                .fill(screen)
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.white.opacity(0.18), .clear], startPoint: .top, endPoint: .center)
+                        .clipShape(RoundedRectangle(cornerRadius: max(2, corner - 4), style: .continuous))
+                }
                 .frame(width: panel.width * scale, height: panel.height * scale)
-                .offset(
-                    x: (panel.midX - outer.midX) * scale,
-                    y: (panel.midY - outer.midY) * scale)
-            VStack(spacing: 2) {
-                Text(layout.name).font(.headline)
-                Text(String(format: "%.1f × %.1f mm", layout.width, layout.height)).font(.caption)
-                if !connected { Text("not connected").font(.caption2) }
+                .offset(x: (panel.midX - outer.midX) * scale, y: (panel.midY - outer.midY) * scale)
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .strokeBorder(
+                    selected ? Color.white.opacity(0.9) : Color.white.opacity(0.14),
+                    style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: connected ? [] : [6, 4]))
+                .frame(width: outer.width * scale, height: outer.height * scale)
+            VStack(spacing: 4) {
+                Image(systemName: model.isBuiltIn(layout) ? "laptopcomputer" : "display")
+                    .font(.system(size: 22, weight: .light))
+                Text(verbatim: layout.name).font(.headline)
+                Text(verbatim: String(format: "%.1f × %.1f mm", layout.width, layout.height))
+                    .font(.caption.monospacedDigit())
+                    .opacity(0.8)
+                if !connected {
+                    Text("Not connected")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(.white.opacity(0.18), in: Capsule())
+                }
             }
             .foregroundStyle(.white)
-            .padding(4)
+            .shadow(color: .black.opacity(0.4), radius: 3)
+            .padding(6)
         }
+        .opacity(connected ? 1 : 0.6)
         .position(x: offset.x + outer.midX * scale, y: offset.y + outer.midY * scale)
         .onTapGesture { model.selection = layout.id }
         .gesture(
@@ -181,65 +324,394 @@ private struct LayoutCanvas: View {
     }
 }
 
-private struct Inspector: View {
+private struct Toolbar: View {
     @ObservedObject var model: EditorModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Form {
-                if let index = model.selectedIndex {
-                    let layout = model.draft.displays[index]
-                    Section(layout.name) {
-                        number("Width (mm)", model.binding(\.width, fallback: 0))
-                        number("Height (mm)", model.binding(\.height, fallback: 0))
-                        if let size = model.reported(layout), size.width > 0 {
-                            Text(String(format: String(localized: "EDID reports %.1f × %.1f mm"), size.width, size.height))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        number("X (mm)", model.binding(\.x, fallback: 0))
-                        number("Y (mm)", model.binding(\.y, fallback: 0))
-                    }
-                    Section("Bezel (mm)") {
-                        number("Top", model.binding(\.bezel.top, fallback: 0))
-                        number("Right", model.binding(\.bezel.right, fallback: 0))
-                        number("Bottom", model.binding(\.bezel.bottom, fallback: 0))
-                        number("Left", model.binding(\.bezel.left, fallback: 0))
-                    }
-                    Section("Viewing distance") {
-                        number("Distance (mm, 0 = real size)", Binding(
-                            get: { model.binding(\.viewingDistance, fallback: nil).wrappedValue ?? 0 },
-                            set: { model.binding(\.viewingDistance, fallback: nil).wrappedValue = $0 > 0 ? $0 : nil }))
-                    }
-                    if !model.isConnected(layout) {
-                        Button("Forget This Display", role: .destructive) { model.removeSelected() }
-                    }
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Capsule().fill(Color.green).frame(width: 18, height: 4).shadow(color: .green, radius: 4)
+                    Text("Crossable edge")
                 }
-                Section("Behaviour") {
-                    number("Corner crossing (mm, 0 = off)", $model.draft.cornerCrossing)
-                    number("Border resistance (points, 0 = off)", $model.draft.resistance)
-                    Toggle("Loop left and right", isOn: $model.draft.loopHorizontal)
-                    Toggle("Loop top and bottom", isOn: $model.draft.loopVertical)
-                    number("Reference distance (mm)", $model.draft.referenceDistance)
-                    Text("Hold Control to pass a resisting border. Edges with no display physically beside them always block.")
-                        .font(.caption).foregroundStyle(.secondary)
+                .font(.callout)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .glassEffect()
+                if !model.message.isEmpty {
+                    Label(model.message, systemImage: "checkmark.circle.fill")
+                        .font(.callout)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .glassEffect(.regular.tint(.green.opacity(0.35)))
+                } else if model.isDirty {
+                    Label("Unsaved changes", systemImage: "circle.fill")
+                        .font(.callout)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .glassEffect(.regular.tint(.orange.opacity(0.35)))
                 }
-            }
-            .formStyle(.grouped)
-            HStack {
-                Button("Revert") { model.revert() }
                 Spacer()
+                Button("Revert") { model.revert() }
+                    .buttonStyle(.glass)
+                    .disabled(!model.isDirty)
                 Button("Save") { model.save() }
+                    .buttonStyle(.glass)
+                    .disabled(!model.isDirty)
                 Button("Save & Arrange") { model.saveAndArrange() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
             }
-            .padding(12)
-            if !model.message.isEmpty {
-                Text(model.message).font(.caption).foregroundStyle(.secondary).padding([.horizontal, .bottom], 12)
+            .controlSize(.large)
+        }
+        .padding(Metrics.gutter)
+    }
+}
+
+private enum InspectorTab: Hashable {
+    case display, crossing
+}
+
+private struct Inspector: View {
+    @ObservedObject var model: EditorModel
+    @State private var tab = InspectorTab.display
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $tab) {
+                Text("Display").tag(InspectorTab.display)
+                Text("Crossing").tag(InspectorTab.crossing)
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.large)
+            .padding(16)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    switch tab {
+                    case .display: DisplayPage(model: model)
+                    case .crossing: CrossingPage(model: model)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
+            }
+            .id(tab)
+            .scrollIndicators(.never)
+        }
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+}
+
+private struct DisplayPage: View {
+    @ObservedObject var model: EditorModel
+
+    var body: some View {
+        if let index = model.selectedIndex {
+            let layout = model.draft.displays[index]
+            let connected = model.isConnected(layout)
+            HStack(spacing: 12) {
+                Image(systemName: model.isBuiltIn(layout) ? "laptopcomputer" : "display")
+                    .font(.system(size: 30, weight: .light))
+                    .frame(width: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: layout.name).font(.title3.weight(.semibold))
+                    Group {
+                        if connected {
+                            Label("Connected", systemImage: "circle.fill").foregroundStyle(.green)
+                        } else {
+                            Label("Not connected", systemImage: "circle.dashed").foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.caption)
+                }
+            }
+
+            Card("Size", symbol: "ruler", footer: sizeFooter(layout)) {
+                ValueRow("Width", value: model.binding(\.width, fallback: 0), unit: "mm")
+                ValueRow("Height", value: model.binding(\.height, fallback: 0), unit: "mm")
+                if let size = model.reported(layout), size.width > 0 {
+                    Button("Use EDID Size") {
+                        model.binding(\.width, fallback: 0).wrappedValue = (size.width * 10).rounded() / 10
+                        model.binding(\.height, fallback: 0).wrappedValue = (size.height * 10).rounded() / 10
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+
+            Card("Position", symbol: "arrow.up.and.down.and.arrow.left.and.right",
+                 footer: Text("Where the panel's top-left corner sits on your desk, in mm. Dragging it on the left is usually easier.")) {
+                ValueRow(verbatim: "X", value: model.binding(\.x, fallback: 0), unit: "mm")
+                ValueRow(verbatim: "Y", value: model.binding(\.y, fallback: 0), unit: "mm")
+            }
+
+            Card("Bezel", symbol: "rectangle.inset.filled",
+                 footer: Text("The dark border around the visible area. A diagonal move carries on across both bezels at the same angle, so the pointer lands where your eye expects.")) {
+                BezelEditor(bezel: model.binding(\.bezel, fallback: .zero))
+            }
+
+            Card("Viewing distance", symbol: "eye",
+                 footer: Text("Turn on when this display is further from your eyes than the others. It shrinks in the layout by reference distance ÷ viewing distance, so crossing follows the size you see.")) {
+                let distance = model.binding(\.viewingDistance, fallback: nil)
+                SwitchRow("Scale by viewing distance", isOn: Binding(
+                    get: { distance.wrappedValue != nil },
+                    set: { distance.wrappedValue = $0 ? model.draft.referenceDistance : nil }))
+                if distance.wrappedValue != nil {
+                    SliderRow("Distance", value: Binding(
+                        get: { distance.wrappedValue ?? model.draft.referenceDistance },
+                        set: { distance.wrappedValue = $0 }),
+                        range: 300...1500, step: 10, unit: "mm")
+                }
+            }
+
+            if !connected {
+                Button("Forget This Display", role: .destructive) { model.removeSelected() }
+                    .buttonStyle(.glass)
+            }
+        } else {
+            Text("Select a display on the left.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 200)
         }
     }
 
-    private func number(_ label: LocalizedStringKey, _ value: Binding<Double>) -> some View {
-        TextField(label, value: value, format: .number.precision(.fractionLength(0...1)))
+    private func sizeFooter(_ layout: DisplayLayout) -> Text {
+        guard let size = model.reported(layout), size.width > 0 else {
+            return Text("Measure the visible area without the bezel; a ruler is the most accurate.")
+        }
+        return Text(verbatim: String(
+            format: String(localized: "Measure the visible area without the bezel; a ruler is the most accurate. EDID reports %.1f × %.1f mm, which is often wrong."),
+            size.width, size.height))
+    }
+}
+
+private struct CrossingPage: View {
+    @ObservedObject var model: EditorModel
+
+    var body: some View {
+        Card("Border resistance", symbol: "hand.raised",
+             footer: Text("At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause of 0.6 s starts the count again. Hold Control to cross at once. 100 to 200 suits most people.")) {
+            SliderRow("Push needed", value: $model.draft.resistance, range: 0...400, step: 10,
+                      unit: String(localized: "points"), zeroIsOff: true)
+        }
+
+        Card("Corner crossing", symbol: "arrow.turn.down.right",
+             footer: Text("When the pointer leaves just past a neighbour's corner, it still crosses if it misses by no more than this, landing on the nearest point. 0 means it must line up exactly.")) {
+            SliderRow("Tolerance", value: $model.draft.cornerCrossing, range: 0...50, step: 1, unit: "mm", zeroIsOff: true)
+        }
+
+        Card("Looping", symbol: "arrow.trianglehead.2.clockwise",
+             footer: Text("Leaving the outermost edge of the layout brings the pointer back on the far side. Applies only where no display lies beyond that edge.")) {
+            SwitchRow("Left and right", isOn: $model.draft.loopHorizontal)
+            SwitchRow("Top and bottom", isOn: $model.draft.loopVertical)
+        }
+
+        Card("Reference distance", symbol: "eye",
+             footer: Text("Used only by displays with a viewing distance: at this distance a display keeps its real size.")) {
+            SliderRow("Reference distance", value: $model.draft.referenceDistance, range: 300...1200, step: 10, unit: "mm")
+        }
+
+        Card("Blocked edges", symbol: "nosign",
+             footer: Text("Edges with no display physically beside them always stop the pointer. The green lines on the left mark where it can cross.")) {
+            EmptyView()
+        }
+    }
+}
+
+private struct Card<Content: View>: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let footer: Text?
+    let content: Content
+
+    init(_ title: LocalizedStringKey, symbol: String, footer: Text? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.symbol = symbol
+        self.footer = footer
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: symbol)
+                .font(.headline)
+                .symbolRenderingMode(.hierarchical)
+            if Content.self != EmptyView.self {
+                VStack(alignment: .leading, spacing: 12) { content }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            if let footer {
+                footer
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+private struct NumberBox: View {
+    @Binding var value: Double
+    let unit: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            TextField("", value: $value, format: .number.precision(.fractionLength(0...1)))
+                .textFieldStyle(.plain)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 58)
+            Text(verbatim: unit).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.primary.opacity(0.08), in: Capsule())
+    }
+}
+
+private struct ValueRow: View {
+    let title: Text
+    @Binding var value: Double
+    let unit: String
+
+    init(_ title: LocalizedStringKey, value: Binding<Double>, unit: String) {
+        self.title = Text(title)
+        _value = value
+        self.unit = unit
+    }
+
+    init(verbatim title: String, value: Binding<Double>, unit: String) {
+        self.title = Text(verbatim: title)
+        _value = value
+        self.unit = unit
+    }
+
+    var body: some View {
+        HStack {
+            title
+            Spacer()
+            NumberBox(value: $value, unit: unit)
+        }
+    }
+}
+
+private struct SwitchRow: View {
+    let title: LocalizedStringKey
+    @Binding var isOn: Bool
+
+    init(_ title: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.title = title
+        _isOn = isOn
+    }
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Toggle(isOn: $isOn) { Text(title) }
+                .toggleStyle(.switch)
+                .labelsHidden()
+        }
+    }
+}
+
+private struct SliderRow: View {
+    let title: LocalizedStringKey
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let unit: String
+    var zeroIsOff = false
+
+    init(_ title: LocalizedStringKey, value: Binding<Double>, range: ClosedRange<Double>, step: Double, unit: String, zeroIsOff: Bool = false) {
+        self.title = title
+        _value = value
+        self.range = range
+        self.step = step
+        self.unit = unit
+        self.zeroIsOff = zeroIsOff
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title)
+                Spacer()
+                if zeroIsOff && value == 0 {
+                    Text("Off")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.10), in: Capsule())
+                        .foregroundStyle(.secondary)
+                }
+                NumberBox(value: $value, unit: unit)
+            }
+            Slider(
+                value: Binding(
+                    get: { min(max(value, range.lowerBound), range.upperBound) },
+                    set: { value = ($0 / step).rounded() * step }),
+                in: range)
+            HStack {
+                Text(verbatim: Self.format(range.lowerBound))
+                Spacer()
+                Text(verbatim: Self.format(range.upperBound))
+            }
+            .font(.caption2)
+            .foregroundStyle(.tertiary)
+        }
+    }
+
+    private static func format(_ v: Double) -> String {
+        v.formatted(.number.precision(.fractionLength(0)))
+    }
+}
+
+private struct BezelEditor: View {
+    @Binding var bezel: Bezel
+
+    var body: some View {
+        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+            GridRow {
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                field("Top", $bezel.top)
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+            }
+            GridRow {
+                field("Left", $bezel.left)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.black.opacity(0.8))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(LinearGradient(
+                                colors: [Color(red: 0.30, green: 0.55, blue: 1.0), Color(red: 0.55, green: 0.35, blue: 0.95)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .padding(6)
+                    }
+                    .frame(width: 96, height: 58)
+                field("Right", $bezel.right)
+            }
+            GridRow {
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                field("Bottom", $bezel.bottom)
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func field(_ title: LocalizedStringKey, _ value: Binding<Double>) -> some View {
+        VStack(spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            TextField("", value: value, format: .number.precision(.fractionLength(0...1)))
+                .textFieldStyle(.plain)
+                .multilineTextAlignment(.center)
+                .monospacedDigit()
+                .frame(width: 52)
+                .padding(.vertical, 4)
+                .background(Color.primary.opacity(0.08), in: Capsule())
+        }
     }
 }
