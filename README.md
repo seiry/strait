@@ -1,8 +1,8 @@
 # Strait
 
 A native macOS menu bar app that moves the pointer between displays by their physical size and
-position, not by the pixel grid macOS lays them out on. Pure Swift and SwiftUI with Liquid Glass,
-no dependencies. Requires macOS 26 or later.
+position, not by the pixel grid macOS lays them out on. Pure Swift and SwiftUI, no dependencies.
+Runs on macOS 14 or later; on macOS 26 and later the editor and icon use Liquid Glass.
 
 Written from scratch, inspired by the feature set of [LittleBigMouse](https://github.com/mgth/LittleBigMouse)
 (Windows).
@@ -27,6 +27,9 @@ Written from scratch, inspired by the feature set of [LittleBigMouse](https://gi
 - Launch at login, enable and disable from the menu bar.
 
 ## Build
+
+Building needs Xcode 26 or later (the Liquid Glass SDK and `actool`/`ictool` for the Icon Composer
+icon in `Resources/AppIcon.icon`).
 
 ```sh
 scripts/build-app.sh            # build/Strait.app and build/strait-e2e

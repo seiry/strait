@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Strait",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Strait", targets: ["Strait"]),
         .executable(name: "strait-e2e", targets: ["StraitE2E"]),

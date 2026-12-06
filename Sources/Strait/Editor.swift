@@ -170,18 +170,7 @@ struct EditorView: View {
 
 private struct Backdrop: View {
     var body: some View {
-        MeshGradient(
-            width: 3, height: 3,
-            points: [
-                [0, 0], [0.5, 0], [1, 0],
-                [0, 0.5], [0.45, 0.55], [1, 0.5],
-                [0, 1], [0.5, 1], [1, 1],
-            ],
-            colors: [
-                Color(red: 0.07, green: 0.09, blue: 0.20), Color(red: 0.12, green: 0.10, blue: 0.30), Color(red: 0.05, green: 0.16, blue: 0.28),
-                Color(red: 0.10, green: 0.13, blue: 0.32), Color(red: 0.20, green: 0.16, blue: 0.42), Color(red: 0.06, green: 0.24, blue: 0.36),
-                Color(red: 0.05, green: 0.07, blue: 0.16), Color(red: 0.13, green: 0.09, blue: 0.26), Color(red: 0.04, green: 0.14, blue: 0.22),
-            ])
+        gradient
             .overlay {
                 Canvas { context, size in
                     let spacing = 24.0
@@ -196,6 +185,28 @@ private struct Backdrop: View {
             }
             .ignoresSafeArea()
     }
+
+    @ViewBuilder
+    private var gradient: some View {
+        if #available(macOS 15, *) {
+            MeshGradient(
+            width: 3, height: 3,
+            points: [
+                [0, 0], [0.5, 0], [1, 0],
+                [0, 0.5], [0.45, 0.55], [1, 0.5],
+                [0, 1], [0.5, 1], [1, 1],
+            ],
+            colors: [
+                Color(red: 0.07, green: 0.09, blue: 0.20), Color(red: 0.12, green: 0.10, blue: 0.30), Color(red: 0.05, green: 0.16, blue: 0.28),
+                Color(red: 0.10, green: 0.13, blue: 0.32), Color(red: 0.20, green: 0.16, blue: 0.42), Color(red: 0.06, green: 0.24, blue: 0.36),
+                Color(red: 0.05, green: 0.07, blue: 0.16), Color(red: 0.13, green: 0.09, blue: 0.26), Color(red: 0.04, green: 0.14, blue: 0.22),
+            ])
+        } else {
+            LinearGradient(
+                colors: [Color(red: 0.10, green: 0.11, blue: 0.28), Color(red: 0.16, green: 0.12, blue: 0.36), Color(red: 0.05, green: 0.12, blue: 0.22)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
 }
 
 private struct Header: View {
@@ -209,7 +220,7 @@ private struct Header: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Spacer()
         }
         .padding(.horizontal, Metrics.gutter)
@@ -328,7 +339,7 @@ private struct Toolbar: View {
     @ObservedObject var model: EditorModel
 
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
+        GlassGroup(spacing: 12) {
             HStack(spacing: 12) {
                 HStack(spacing: 8) {
                     Capsule().fill(Color.green).frame(width: 18, height: 4).shadow(color: .green, radius: 4)
@@ -337,29 +348,29 @@ private struct Toolbar: View {
                 .font(.callout)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .glassEffect()
+                .glassSurface()
                 if !model.message.isEmpty {
                     Label(model.message, systemImage: "checkmark.circle.fill")
                         .font(.callout)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
-                        .glassEffect(.regular.tint(.green.opacity(0.35)))
+                        .glassSurface(tint: .green.opacity(0.35))
                 } else if model.isDirty {
                     Label("Unsaved changes", systemImage: "circle.fill")
                         .font(.callout)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
-                        .glassEffect(.regular.tint(.orange.opacity(0.35)))
+                        .glassSurface(tint: .orange.opacity(0.35))
                 }
                 Spacer()
                 Button("Revert") { model.revert() }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .disabled(!model.isDirty)
                 Button("Save") { model.save() }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .disabled(!model.isDirty)
                 Button("Save & Arrange") { model.saveAndArrange() }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     .keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)
@@ -399,7 +410,7 @@ private struct Inspector: View {
             .id(tab)
             .scrollIndicators(.never)
         }
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .glassSurface(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 }
 
@@ -435,7 +446,7 @@ private struct DisplayPage: View {
                         model.binding(\.width, fallback: 0).wrappedValue = (size.width * 10).rounded() / 10
                         model.binding(\.height, fallback: 0).wrappedValue = (size.height * 10).rounded() / 10
                     }
-                    .buttonStyle(.glass)
+                    .glassButton()
                 }
             }
 
@@ -466,7 +477,7 @@ private struct DisplayPage: View {
 
             if !connected {
                 Button("Forget This Display", role: .destructive) { model.removeSelected() }
-                    .buttonStyle(.glass)
+                    .glassButton()
             }
         } else {
             Text("Select a display on the left.")
