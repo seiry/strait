@@ -94,8 +94,8 @@ final class EditorModel: ObservableObject {
         candidate.y = proposed.y
         let reference = draft.referenceDistance
         let outer = candidate.outer(reference: reference)
-        var bestX: (distance: Double, shift: Double)?
-        var bestY: (distance: Double, shift: Double)?
+        var bestX: (distance: CGFloat, shift: CGFloat)?
+        var bestY: (distance: CGFloat, shift: CGFloat)?
         for other in draft.displays where other.id != id {
             let o = other.outer(reference: reference)
             for shift in [o.maxX - outer.minX, o.minX - outer.maxX, o.minX - outer.minX, o.maxX - outer.maxX]
