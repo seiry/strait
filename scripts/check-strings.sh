@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fails when a localized key in the code has no zh-Hans translation, or a translation has no key.
+# Fails when a localized key in the code is missing from a language's table, or a table has a stale key.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,19 +10,21 @@ if ! log=$(swift build --product Strait -Xswiftc -emit-localized-strings -Xswift
     exit 1
 fi
 
-python3 - "$out" Resources/zh-Hans.lproj/Localizable.strings <<'PY'
+python3 - "$out" Resources/*.lproj/Localizable.strings <<'PY'
 import glob, json, re, sys
 keys = set()
 for path in glob.glob(sys.argv[1] + "/*.stringsdata"):
     for table in json.load(open(path)).get("tables", {}).values():
         keys.update(entry["key"] for entry in table)
 keys.discard("")
-table = set(re.findall(r'^"((?:[^"\\]|\\.)*)"\s*=', open(sys.argv[2]).read(), re.M))
-missing, unused = sorted(keys - table), sorted(table - keys)
-for key in missing:
-    print(f"missing translation: {key}")
-for key in unused:
-    print(f"unused translation: {key}")
-print(f"{len(keys)} keys in code, {len(table)} translations")
-sys.exit(1 if missing or unused else 0)
+failed = False
+for path in sys.argv[2:]:
+    table = set(re.findall(r'^"((?:[^"\\]|\\.)*)"\s*=', open(path).read(), re.M))
+    for key in sorted(keys - table):
+        print(f"{path}: missing: {key}")
+    for key in sorted(table - keys):
+        print(f"{path}: unused: {key}")
+    failed |= bool(keys ^ table)
+    print(f"{path}: {len(table)} of {len(keys)} keys")
+sys.exit(1 if failed else 0)
 PY

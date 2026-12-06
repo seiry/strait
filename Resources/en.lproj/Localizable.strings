@@ -1,0 +1,81 @@
+/* Menu bar */
+"Enabled" = "Enabled";
+"Edit Layout…" = "Edit Layout…";
+"Match System Arrangement to Layout" = "Match System Arrangement to Layout";
+"Open Config Folder" = "Open Config Folder";
+"Grant Accessibility Access…" = "Grant Accessibility Access…";
+"Launch at Login" = "Launch at Login";
+"Quit Strait" = "Quit Strait";
+"Needs Accessibility access" = "Needs Accessibility access";
+"Disabled" = "Disabled";
+"Event tap not running" = "Event tap not running";
+"One display: nothing to cross" = "One display: nothing to cross";
+"Active · %lld displays · %lld crossings" = "Active · %lld displays · %lld crossings";
+"macOS refused the new arrangement." = "macOS refused the new arrangement.";
+"Display %@" = "Display %@";
+
+/* Layout editor: canvas and toolbar */
+"Strait Layout" = "Strait Layout";
+"Drag displays to where they sit on your desk; edges snap together." = "Drag displays to where they sit on your desk; edges snap together.";
+"Not connected" = "Not connected";
+"Connected" = "Connected";
+"Crossable edge" = "Crossable edge";
+"Unsaved changes" = "Unsaved changes";
+"Revert" = "Revert";
+"Save" = "Save";
+"Save & Arrange" = "Save & Arrange";
+"Saved." = "Saved.";
+"Reverted to the running layout." = "Reverted to the running layout.";
+"Saved; system arrangement now matches." = "Saved; system arrangement now matches.";
+"Saved, but macOS refused the arrangement." = "Saved, but macOS refused the arrangement.";
+
+/* Layout editor: inspector */
+"Display" = "Display";
+"Crossing" = "Crossing";
+"Select a display on the left." = "Select a display on the left.";
+"Off" = "Off";
+"points" = "points";
+
+"Size" = "Size";
+"Width" = "Width";
+"Height" = "Height";
+"Use EDID Size" = "Use EDID Size";
+"Forget This Display" = "Forget This Display";
+"Measure the visible area without the bezel; a ruler is the most accurate." = "Measure the visible area without the bezel; a ruler is the most accurate.";
+"Measure the visible area without the bezel; a ruler is the most accurate. EDID reports %.1f × %.1f mm, which is often wrong." = "Measure the visible area without the bezel; a ruler is the most accurate. EDID reports %.1f × %.1f mm, which is often wrong.";
+
+"Position" = "Position";
+"Where the panel's top-left corner sits on your desk, in mm. Dragging it on the left is usually easier." = "Where the panel's top-left corner sits on your desk, in mm. Dragging it on the left is usually easier.";
+
+"Bezel" = "Bezel";
+"Top" = "Top";
+"Right" = "Right";
+"Bottom" = "Bottom";
+"Left" = "Left";
+"The dark border around the visible area. A diagonal move carries on across both bezels at the same angle, so the pointer lands where your eye expects." = "The dark border around the visible area. A diagonal move carries on across both bezels at the same angle, so the pointer lands where your eye expects.";
+
+"Viewing distance" = "Viewing distance";
+"Scale by viewing distance" = "Scale by viewing distance";
+"Distance" = "Distance";
+"Turn on when this display is further from your eyes than the others. It shrinks in the layout by reference distance ÷ viewing distance, so crossing follows the size you see." = "Turn on when this display is further from your eyes than the others. It shrinks in the layout by reference distance ÷ viewing distance, so crossing follows the size you see.";
+
+"Border resistance" = "Border resistance";
+"Push needed" = "Push needed";
+"At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause longer than the reset time starts the count again; raise it if you push in short strokes. Hold Control to cross at once. 100 to 200 points suits most people." = "At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause longer than the reset time starts the count again; raise it if you push in short strokes. Hold Control to cross at once. 100 to 200 points suits most people.";
+"Reset after a pause of" = "Reset after a pause of";
+"s" = "s";
+
+"Corner crossing" = "Corner crossing";
+"Tolerance" = "Tolerance";
+"When the pointer leaves just past a neighbour's corner, it still crosses if it misses by no more than this, landing on the nearest point. 0 means it must line up exactly." = "When the pointer leaves just past a neighbour's corner, it still crosses if it misses by no more than this, landing on the nearest point. 0 means it must line up exactly.";
+
+"Looping" = "Looping";
+"Left and right" = "Left and right";
+"Top and bottom" = "Top and bottom";
+"Leaving the outermost edge of the layout brings the pointer back on the far side. Applies only where no display lies beyond that edge." = "Leaving the outermost edge of the layout brings the pointer back on the far side. Applies only where no display lies beyond that edge.";
+
+"Reference distance" = "Reference distance";
+"Used only by displays with a viewing distance: at this distance a display keeps its real size." = "Used only by displays with a viewing distance: at this distance a display keeps its real size.";
+
+"Blocked edges" = "Blocked edges";
+"Edges with no display physically beside them always stop the pointer. The green lines on the left mark where it can cross." = "Edges with no display physically beside them always stop the pointer. The green lines on the left mark where it can cross.";

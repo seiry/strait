@@ -1,0 +1,118 @@
+<p align="center"><img src="docs/images/icon.png" width="128" alt="Strait 图标"></p>
+
+<h1 align="center">Strait</h1>
+
+<p align="center"><a href="README.md">English</a> · 简体中文</p>
+
+<p align="center"><a href="https://github.com/seiry/strait/actions/workflows/build.yml"><img src="https://github.com/seiry/strait/actions/workflows/build.yml/badge.svg" alt="Build"></a></p>
+
+一个原生的 macOS 菜单栏应用：按显示器的物理尺寸和实际摆放位置在屏幕之间移动光标，而不是按 macOS
+排列显示器用的像素网格。纯 Swift 和 SwiftUI 编写，没有任何依赖。支持 macOS 14 及以上；在 macOS 26
+及以上，编辑器和图标会使用 Liquid Glass（液态玻璃）效果。
+
+它是对 [LittleBigMouse](https://github.com/mgth/LittleBigMouse) 思路的独立重写，从零写起，详见[致谢](#致谢)。
+
+![布局编辑器：显示器页](docs/images/editor-display-zh-Hans.png)
+
+![布局编辑器：跨屏行为页](docs/images/editor-crossing-zh-Hans.png)
+
+## 功能
+
+- **按物理尺寸跨屏**：显示器按毫米摆放，光标从一块屏出去，会在同一物理高度进入下一块屏，不受分辨率
+  和缩放影响。
+- **边框补偿**：每台显示器可以设置边框宽度，斜着移动时光标会按原来的斜率越过两屏之间的缝隙。
+- **边缘阻挡**：物理上旁边没有显示器的边就是一堵墙，即使 macOS 的排列允许光标过去。
+- **角落容差**：差一点没对上邻屏的角（距离可调，单位 mm），仍然可以跨过去。
+- **循环**：从整个布局的最外侧出去，会从对侧回来（左右、上下可分别开关）。
+- **边界阻力**：要朝边上推够 N 点才会跨屏；停顿超过清零时间（默认 0.6 秒，可调）后重新计算；按住
+  Control 可以立即穿过。
+- **观看距离补偿**：离你更远的屏会按比例缩放，让它看起来一样大。
+- **布局编辑器**：在画布上拖动显示器，边缘自动吸附，可以跨屏的边会高亮；尺寸、边框、距离和所有跨屏
+  选项都在玻璃检查器里，配有滑条和详细说明。应用运行时再次打开它会直接弹出编辑器，方便菜单栏图标被
+  隐藏的时候使用。
+- **按布局调整系统排列**：让 macOS 的显示器排列跟随物理布局，跨屏拖动窗口时落点也符合预期。
+- 英文和简体中文界面；登录时自动打开；在菜单栏中启用或停用。
+
+## 安装
+
+每次推送到 `main` 都会自动发布一个版本，版本号是构建时间，格式为 `YYYYMMDDHHmm`（东八区），例如
+`202612062315`。从[最新版本](https://github.com/seiry/strait/releases/latest)下载
+`Strait-<版本号>.zip`，解压后把 `Strait.app` 移到「应用程序」文件夹。
+
+发布包只有临时（ad hoc）签名，没有经过公证，所以 macOS 会拦下第一次启动：先打开一次，然后到「系统
+设置 > 隐私与安全性」里点「仍要打开」（或者运行
+`xattr -dr com.apple.quarantine /Applications/Strait.app`）。按提示授予辅助功能权限；临时签名的版本
+每次更新后都需要重新授权。
+
+## 构建
+
+构建需要 Xcode 26 或更新版本（需要 Liquid Glass 的 SDK，以及用 `actool`、`ictool` 编译
+`Resources/AppIcon.icon` 里的 Icon Composer 图标）。
+
+```sh
+scripts/build-app.sh            # 生成 build/Strait.app 和 build/strait-e2e
+cp -R build/Strait.app /Applications/
+open /Applications/Strait.app
+```
+
+Strait 的事件拦截需要辅助功能权限（系统设置 > 隐私与安全性 > 辅助功能），菜单里有直达入口。
+
+### 签名
+
+macOS 会把辅助功能授权绑定到代码签名上。临时签名每次构建都会变，所以每次都会丢失授权。如果登录钥匙
+串里有名为 **Strait Local Signing** 的证书，`build-app.sh` 会用它签名，重新构建后授权依然有效。在
+「钥匙串访问」里创建一次即可（证书助理 > 创建证书，类型选「代码签名」）。
+
+## 配置
+
+`~/Library/Application Support/Strait/config.json` 保存布局和选项，编辑器会写入它，应用会在它变化时
+自动重新读取。旁边的 `status.json` 记录正在运行的应用看到的状态。显示器按 UUID 匹配；新接入的显示器
+会先放在系统排列中相邻的位置，尺寸按分辨率估算，之后可以在编辑器里修改。
+
+## 语言
+
+Strait 支持英文和简体中文，按系统的语言偏好顺序自动选择，两者都不匹配时使用英文。如果只想给 Strait
+单独指定语言，可以在「系统设置 > 通用 > 语言与地区 > 应用程序」里设置。
+
+代码里的 key 是英文，每种语言对应一份 `Resources/<语言>.lproj/Localizable.strings`。要添加新语言，
+复制 `en.lproj` 并翻译其中的值。`scripts/check-strings.sh` 会在任何一份表缺少代码里的 key，或者留有
+已废弃的 key 时报错；CI 每次推送都会运行它。
+
+## 端到端测试
+
+`build/strait-e2e` 会通过正在运行的应用驱动真实的光标（需要给终端授予辅助功能权限），逐项检查
+[docs/failure-modes.md](docs/failure-modes.md) 里列出的失败模式。它会先备份配置和光标位置，在结束或
+按 Ctrl+C 时恢复。运行期间请不要碰鼠标。
+
+```sh
+./build/strait-e2e build/e2e-report.json
+STRAIT_E2E_ONLY=corner-within,corner-beyond ./build/strait-e2e build/e2e-one.json
+```
+
+这些场景假设两台显示器左右并排。在配置文件夹里创建一个名为 `trace` 的文件，应用会把最近 300 次路由
+判断写入 `trace.json`。
+
+## 致谢
+
+没有 [Mathieu Grenet](https://github.com/mgth) 的 [LittleBigMouse](https://github.com/mgth/LittleBigMouse)
+就没有 Strait。它的思路和功能都来自那里：以毫米为单位的物理布局、边框补偿、边缘阻挡、角落容差、循环
+和边界阻力。也感谢 [alextirgard00n](https://github.com/alextirgard00n/LittleBigMouse-Mac)，他的 macOS
+移植让这个思路在 Mac 上跑了起来。谢谢你们。
+
+Strait 不是移植，也不是分支。它是用 Swift 从零写起的独立实现，不包含 LittleBigMouse 或其 macOS 移植
+的任何代码，只参考了它们公开的功能说明。重写的原因很简单：LittleBigMouse 在 macOS 上要带一整套 .NET
+运行时，而一个全天运行的光标工具应该是一个小巧、没有依赖的原生应用。Strait 与 LittleBigMouse 项目没
+有任何隶属或背书关系。
+
+在 Strait 之前，作者用过 [Traian Svinti](https://github.com/svintit) 的
+[macos-mouse-crossing](https://github.com/svintit/macos-mouse-crossing)（MIT 协议）：一套 Hammerspoon
+工具，用一个小小的 C 模块按物理毫米换算光标位置。用它的那段时间在这张桌子上验证了这个思路，而在它
+上面的改动也换来了 Strait 赖以成立的经验：在 HID 层拦截事件挡不住停在边上的光标，会话层拦截可以。
+Strait 同样不包含它的代码。谢谢。
+
+## 许可
+
+Strait 以 [MIT 协议](LICENSE)发布。
+
+LittleBigMouse 使用 GPL-3.0 协议。Strait 与它没有共享任何代码，因此不受其协议约束；上面的致谢是出于
+对原作的尊重，而非许可要求。
