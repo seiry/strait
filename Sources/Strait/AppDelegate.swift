@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var editorWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -23,17 +23,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshIcon() {
-        let symbol: String
+        let state: StatusIcon.State
         if !controller.trusted {
-            symbol = "exclamationmark.triangle"
+            state = .needsAccess
         } else if controller.config.enabled && controller.tap.isRunning {
-            symbol = "cursorarrow.motionlines"
+            state = .active
         } else {
-            symbol = "cursorarrow"
+            state = .disabled
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Strait")
-        image?.isTemplate = true
-        statusItem.button?.image = image
+        statusItem.button?.image = StatusIcon.image(state)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
