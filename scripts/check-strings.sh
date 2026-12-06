@@ -5,7 +5,10 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$(mktemp -d)"
 cd "$root"
-swift build --product Strait -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$out" >/dev/null
+if ! log=$(swift build --product Strait -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$out" 2>&1); then
+    echo "$log" >&2
+    exit 1
+fi
 
 python3 - "$out" Resources/zh-Hans.lproj/Localizable.strings <<'PY'
 import glob, json, re, sys
