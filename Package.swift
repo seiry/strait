@@ -7,9 +7,15 @@ let package = Package(
     products: [
         .executable(name: "Strait", targets: ["Strait"]),
         .executable(name: "strait-e2e", targets: ["StraitE2E"]),
+        .executable(name: "strait-feel-e2e", targets: ["StraitFeelE2E"]),
     ],
     targets: [
         .target(name: "StraitCore"),
+        .target(
+            name: "VirtualDisplay",
+            cSettings: [.unsafeFlags(["-fobjc-arc"])],
+            linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("Foundation")]
+        ),
         .target(name: "CShims", linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("ApplicationServices")]),
         .executableTarget(
             name: "Strait",
@@ -18,9 +24,15 @@ let package = Package(
         ),
         .executableTarget(
             name: "StraitE2E",
-            dependencies: ["StraitCore", "CShims"],
+            dependencies: ["StraitCore", "CShims", "VirtualDisplay"],
             path: "Sources/strait-e2e",
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("ApplicationServices")]
+        ),
+        .executableTarget(
+            name: "StraitFeelE2E",
+            dependencies: ["StraitCore", "VirtualDisplay"],
+            path: "Sources/strait-feel-e2e",
+            linkerSettings: [.linkedFramework("ApplicationServices")]
         ),
     ],
     swiftLanguageModes: [.v5]

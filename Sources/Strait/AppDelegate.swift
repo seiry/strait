@@ -17,6 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshIcon()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        controller.stop()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         openEditor()
         return false
@@ -44,6 +48,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let enabled = NSMenuItem(title: String(localized: "Enabled"), action: #selector(toggleEnabled), keyEquivalent: "")
         enabled.state = controller.config.enabled ? .on : .off
         menu.addItem(enabled)
+        let pointer = NSMenuItem(title: String(localized: "Windows Pointer Acceleration"), action: #selector(toggleWindowsPointer), keyEquivalent: "")
+        pointer.state = controller.config.windowsFeel.pointer.enabled ? .on : .off
+        menu.addItem(pointer)
+        let wheel = NSMenuItem(title: String(localized: "Windows Scroll Wheel"), action: #selector(toggleWindowsWheel), keyEquivalent: "")
+        wheel.state = controller.config.windowsFeel.wheel.enabled ? .on : .off
+        menu.addItem(wheel)
         menu.addItem(NSMenuItem(title: String(localized: "Edit Layout…"), action: #selector(openEditor), keyEquivalent: ","))
         menu.addItem(NSMenuItem(title: String(localized: "Match System Arrangement to Layout"), action: #selector(applyArrangement), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: String(localized: "Open Config Folder"), action: #selector(openConfigFolder), keyEquivalent: ""))
@@ -71,6 +81,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleEnabled() {
         controller.setEnabled(!controller.config.enabled)
+    }
+
+    @objc private func toggleWindowsPointer() {
+        controller.setWindowsPointer(!controller.config.windowsFeel.pointer.enabled)
+    }
+
+    @objc private func toggleWindowsWheel() {
+        controller.setWindowsWheel(!controller.config.windowsFeel.wheel.enabled)
     }
 
     @objc private func applyArrangement() {

@@ -9,6 +9,7 @@ app="$root/build/Strait.app"
 cd "$root"
 swift build -c release --product Strait
 swift build -c release --product strait-e2e
+swift build -c release --product strait-feel-e2e
 bin="$(swift build -c release --show-bin-path)"
 
 staging="$root/build/Strait.app.next"
@@ -39,6 +40,7 @@ done
 iconutil -c icns "$iconset" -o "$staging/Contents/Resources/AppIcon.icns"
 cp "$bin/Strait" "$staging/Contents/MacOS/Strait"
 cp "$bin/strait-e2e" "$root/build/strait-e2e"
+cp "$bin/strait-feel-e2e" "$root/build/strait-feel-e2e"
 
 if security find-certificate -c "$identity" >/dev/null 2>&1; then
     codesign --force --options runtime --sign "$identity" "$staging"

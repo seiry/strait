@@ -34,7 +34,34 @@ An independent, from-scratch reimplementation of the ideas in
   Opening the app again while it runs brings up the editor, for when the menu bar icon is hidden.
 - **Match System Arrangement**: sets the macOS arrangement to follow the physical layout, so windows
   dragged across displays land where you expect.
+- **Windows feel** (optional, its own tab): the Windows pointer acceleration curve for the mice you
+  pick, and Windows-sized wheel steps. See below.
 - English and Simplified Chinese; launch at login; enable and disable from the menu bar.
+
+## Windows feel
+
+The Windows Feel tab, with a menu bar toggle for each half, makes a wheel mouse feel the way it does on
+Windows. Both halves are off until you turn them on.
+
+- **Pointer**: the Windows 8 to 11 "Enhance pointer precision" curve, from the default
+  `SmoothMouseXCurve` / `SmoothMouseYCurve` registry knots. Per report the radial magnitude of the raw
+  counts, divided by 3.5, is looked up on the curve (linear between knots, the last segment extended),
+  then scaled by pointer speed / 10 and display DPI / 120. Each axis keeps a signed sub-pixel remainder
+  and truncates toward zero, as Windows 7 was measured to do. The speed slider takes the
+  `MouseSensitivity` registry value (1 to 20; slider notch n of 11 is 2(n−1), default 10).
+- **Display scaling**: "Same size as macOS" models Windows at the same UI size as macOS, so the pointer
+  covers the same points on every display; a fixed Windows scaling (100 to 200 %) moves physical pixels
+  instead, using each display's own pixels per point.
+- **Raw counts**: for the chosen mice Strait sets the HID service's `HIDMouseAcceleration` to 1.0 and
+  restores the System Settings tracking speed when the feature is turned off or the app quits. Turn
+  off "Pointer acceleration" in System Settings > Mouse > Advanced. Trackpads are never curved.
+- **One owner**: the curve and the crossing engine run in the same HID event tap, which warps the
+  cursor once per report, so a crossing never sees a curved delta polluted by its own warp.
+- **Scroll wheel**: Windows has no wheel acceleration; each notch scrolls a fixed number of lines (3 by
+  default). Chrome on Windows scrolls 100/3 px per line, Chrome and Safari on macOS 40 points per line
+  of `FixedPtDeltaAxis1`, so 3 Windows lines become 2.5 Mac lines: 100 points. Notched wheel events
+  are rewritten; continuous ones (trackpad, Magic Mouse) are left alone. An optional, non-Windows
+  "speed up quick strokes" adds lines within a fast stroke.
 
 ## Install
 
@@ -54,7 +81,7 @@ Building needs Xcode 26 or later (the Liquid Glass SDK and `actool`/`ictool` for
 icon in `Resources/AppIcon.icon`).
 
 ```sh
-scripts/build-app.sh            # build/Strait.app and build/strait-e2e
+scripts/build-app.sh            # build/Strait.app, build/strait-e2e, build/strait-feel-e2e
 cp -R build/Strait.app /Applications/
 open /Applications/Strait.app
 ```
@@ -98,8 +125,17 @@ it runs.
 STRAIT_E2E_ONLY=corner-within,corner-beyond ./build/strait-e2e build/e2e-one.json
 ```
 
-The scenarios assume two displays side by side. Creating a file named `trace` in the config folder
-makes the app write its last 300 routing decisions to `trace.json`.
+The scenarios assume two displays side by side; with a single display both suites add a virtual
+1920×1080 display beside it (private `CGVirtualDisplay`) and remove it on exit.
+
+`build/strait-feel-e2e` checks the Windows feel the same way against an independent copy of the curves:
+pointer travel at several speeds, remainders, the device filter, crossings with the curve on (a slow
+cross, a flick, holding against a wall, sliding along a held edge, a trackpad move then a mouse move)
+and the wheel line counts apps receive. It waits for 2 s without real mouse motion, re-runs a case
+when real motion slips in, and restores the config and pointer on exit.
+
+Creating a file named `trace` in the config folder makes the app write its last 300 routing decisions
+to `trace.json`, and the Windows feel pointer its last 600 reports to `feel-trace.json`.
 
 ## Acknowledgements
 

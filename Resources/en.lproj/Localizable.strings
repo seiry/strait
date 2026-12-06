@@ -79,3 +79,50 @@
 
 "Blocked edges" = "Blocked edges";
 "Edges with no display physically beside them always stop the pointer. The green lines on the left mark where it can cross." = "Edges with no display physically beside them always stop the pointer. The green lines on the left mark where it can cross.";
+
+/* Windows Feel: menu */
+"Windows Pointer Acceleration" = "Windows Pointer Acceleration";
+"Windows Scroll Wheel" = "Windows Scroll Wheel";
+"Could not set %@ to raw counts" = "Could not set %@ to raw counts";
+"Turn off pointer acceleration in System Settings > Mouse > Advanced" = "Turn off pointer acceleration in System Settings > Mouse > Advanced";
+
+/* Windows Feel: tab */
+"Windows Feel" = "Windows Feel";
+"Pointer" = "Pointer";
+"The Enhance pointer precision curve of Windows 8 to 11, applied to the raw counts of the mice you pick, before crossing between displays." = "The Enhance pointer precision curve of Windows 8 to 11, applied to the raw counts of the mice you pick, before crossing between displays.";
+"Windows pointer acceleration" = "Windows pointer acceleration";
+"Windows pointer speed" = "Windows pointer speed";
+"%lld: notch %lld of 11 on the Windows slider" = "%lld: notch %lld of 11 on the Windows slider";
+"%lld: between two Windows slider notches" = "%lld: between two Windows slider notches";
+"%lld: faster than the fastest Windows setting (20)" = "%lld: faster than the fastest Windows setting (20)";
+"Windows display scaling" = "Windows display scaling";
+"Same size as macOS" = "Same size as macOS";
+"100 %" = "100 %";
+"125 %" = "125 %";
+"150 %" = "150 %";
+"175 %" = "175 %";
+"200 %" = "200 %";
+"Windows at the same UI size as macOS: the pointer covers the same points on every display." = "Windows at the same UI size as macOS: the pointer covers the same points on every display.";
+"Windows moves physical pixels, so each display uses its own pixels per point: %@." = "Windows moves physical pixels, so each display uses its own pixels per point: %@.";
+"Windows" = "Windows";
+"macOS now" = "macOS now";
+"Counts" = "Counts";
+"Points" = "Points";
+"Curve" = "Curve";
+"Mouse counts per report" = "Mouse counts per report";
+"Pointer points per report" = "Pointer points per report";
+"Points per count: %@ when slow, %@ on a fast flick (25 counts per report). macOS now: %@ at every speed." = "Points per count: %@ when slow, %@ on a fast flick (25 counts per report). macOS now: %@ at every speed.";
+"Mice" = "Mice";
+"No mouse found" = "No mouse found";
+"Scroll wheel" = "Scroll wheel";
+"Windows scrolls a fixed number of lines per notch, with no acceleration. Each line here is as far as a line in Chrome on Windows (3 lines = 100 points in Chrome and Safari). Trackpads and Magic Mouse are left alone." = "Windows scrolls a fixed number of lines per notch, with no acceleration. Each line here is as far as a line in Chrome on Windows (3 lines = 100 points in Chrome and Safari). Trackpads and Magic Mouse are left alone.";
+"Windows scroll wheel" = "Windows scroll wheel";
+"Lines per notch: %lld" = "Lines per notch: %lld";
+"Windows default: 3" = "Windows default: 3";
+"Speed up quick strokes (not in Windows)" = "Speed up quick strokes (not in Windows)";
+"Most lines per notch: %lld" = "Most lines per notch: %lld";
+"One more line every %lld notches" = "One more line every %lld notches";
+"Stroke ends after" = "Stroke ends after";
+"Notch" = "Notch";
+"Notch within one quick stroke" = "Notch within one quick stroke";
+"Points scrolled in Chrome and Safari" = "Points scrolled in Chrome and Safari";

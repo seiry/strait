@@ -380,7 +380,7 @@ private struct Toolbar: View {
 }
 
 private enum InspectorTab: Hashable {
-    case display, crossing
+    case display, crossing, windowsFeel
 }
 
 private struct Inspector: View {
@@ -392,6 +392,7 @@ private struct Inspector: View {
             Picker("", selection: $tab) {
                 Text("Display").tag(InspectorTab.display)
                 Text("Crossing").tag(InspectorTab.crossing)
+                Text("Windows Feel").tag(InspectorTab.windowsFeel)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -402,6 +403,7 @@ private struct Inspector: View {
                     switch tab {
                     case .display: DisplayPage(model: model)
                     case .crossing: CrossingPage(model: model)
+                    case .windowsFeel: WindowsFeelPage(model: model)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -533,7 +535,7 @@ private struct CrossingPage: View {
     }
 }
 
-private struct Card<Content: View>: View {
+struct Card<Content: View>: View {
     let title: LocalizedStringKey
     let symbol: String
     let footer: Text?
@@ -567,7 +569,7 @@ private struct Card<Content: View>: View {
     }
 }
 
-private struct NumberBox: View {
+struct NumberBox: View {
     @Binding var value: Double
     let unit: String
 
@@ -612,27 +614,32 @@ private struct ValueRow: View {
     }
 }
 
-private struct SwitchRow: View {
-    let title: LocalizedStringKey
+struct SwitchRow: View {
+    let title: Text
     @Binding var isOn: Bool
 
     init(_ title: LocalizedStringKey, isOn: Binding<Bool>) {
-        self.title = title
+        self.title = Text(title)
+        _isOn = isOn
+    }
+
+    init(verbatim title: String, isOn: Binding<Bool>) {
+        self.title = Text(verbatim: title)
         _isOn = isOn
     }
 
     var body: some View {
         HStack {
-            Text(title)
+            title
             Spacer()
-            Toggle(isOn: $isOn) { Text(title) }
+            Toggle(isOn: $isOn) { title }
                 .toggleStyle(.switch)
                 .labelsHidden()
         }
     }
 }
 
-private struct SliderRow: View {
+struct SliderRow: View {
     let title: LocalizedStringKey
     @Binding var value: Double
     let range: ClosedRange<Double>

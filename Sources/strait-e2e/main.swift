@@ -1,7 +1,9 @@
+import ApplicationServices
 import CShims
 import CoreGraphics
 import Foundation
 import StraitCore
+import VirtualDisplay
 
 // End-to-end check of a running Strait.app: posts real relative HID moves, reads where the
 // pointer ends, and writes build/e2e-report.json. Needs two displays side by side.
@@ -197,6 +199,26 @@ func skip(_ why: String) -> Failure { Failure(description: "skip:" + why) }
 func near(_ a: Double, _ b: Double, _ tolerance: Double) -> Bool { abs(a - b) <= tolerance }
 
 var base = original
+if (try? pair(base)) == nil {
+    let name = "Strait E2E Display"
+    let id = vd_create(1920, 1080, 600, 337.5, name)
+    if id != 0 {
+        let main = CGDisplayBounds(CGMainDisplayID())
+        var change: CGDisplayConfigRef?
+        CGBeginDisplayConfiguration(&change)
+        CGConfigureDisplayOrigin(change, id, Int32(main.maxX), Int32(main.minY - 200))
+        CGCompleteDisplayConfiguration(change, .forSession)
+        let uuid = CGDisplayCreateUUIDFromDisplayID(id).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? "\(id)"
+        base.displays.removeAll { $0.uuid == uuid || $0.name == name }
+        base.displays.append(DisplayLayout(name: name, uuid: uuid, x: 0, y: 0, width: 600, height: 337.5, bezel: Bezel(left: 10)))
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, (try? pair(base)) == nil {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            try? write(base)
+        }
+        print("using a virtual display right of the main display")
+    }
+}
 base.enabled = true
 base.cornerCrossing = 0
 base.resistance = 0

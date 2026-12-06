@@ -79,3 +79,50 @@
 
 "Blocked edges" = "阻挡";
 "Edges with no display physically beside them always stop the pointer. The green lines on the left mark where it can cross." = "物理上旁边没有显示器的边始终挡住光标。左侧的绿线标出了可以跨屏的位置。";
+
+/* Windows Feel: menu */
+"Windows Pointer Acceleration" = "Windows 指针加速";
+"Windows Scroll Wheel" = "Windows 滚轮";
+"Could not set %@ to raw counts" = "无法把 %@ 设为原始计数";
+"Turn off pointer acceleration in System Settings > Mouse > Advanced" = "请在「系统设置 > 鼠标 > 高级」里关闭指针加速";
+
+/* Windows Feel: tab */
+"Windows Feel" = "Windows 手感";
+"Pointer" = "指针";
+"The Enhance pointer precision curve of Windows 8 to 11, applied to the raw counts of the mice you pick, before crossing between displays." = "Windows 8 到 11 的「提高指针精确度」曲线，作用在你选中的鼠标的原始计数上，先算曲线再跨屏。";
+"Windows pointer acceleration" = "Windows 指针加速";
+"Windows pointer speed" = "Windows 指针速度";
+"%lld: notch %lld of 11 on the Windows slider" = "%1$lld：Windows 滑块 11 格中的第 %2$lld 格";
+"%lld: between two Windows slider notches" = "%lld：介于 Windows 滑块的两格之间";
+"%lld: faster than the fastest Windows setting (20)" = "%lld：比 Windows 最快档（20）还快";
+"Windows display scaling" = "Windows 显示缩放";
+"Same size as macOS" = "和 macOS 一样大";
+"100 %" = "100 %";
+"125 %" = "125 %";
+"150 %" = "150 %";
+"175 %" = "175 %";
+"200 %" = "200 %";
+"Windows at the same UI size as macOS: the pointer covers the same points on every display." = "按与 macOS 相同的界面大小模拟 Windows：光标在每块显示器上移动相同的点数。";
+"Windows moves physical pixels, so each display uses its own pixels per point: %@." = "Windows 按物理像素移动光标，所以每块显示器用自己的每点像素数：%@。";
+"Windows" = "Windows";
+"macOS now" = "macOS 当前";
+"Counts" = "计数";
+"Points" = "点";
+"Curve" = "曲线";
+"Mouse counts per report" = "每次报告的鼠标计数";
+"Pointer points per report" = "每次报告的光标点数";
+"Points per count: %@ when slow, %@ on a fast flick (25 counts per report). macOS now: %@ at every speed." = "每计数移动的点数：慢速 %1$@，快甩（每次报告 25 计数）%2$@。macOS 当前：任何速度都是 %3$@。";
+"Mice" = "鼠标";
+"No mouse found" = "没有找到鼠标";
+"Scroll wheel" = "滚轮";
+"Windows scrolls a fixed number of lines per notch, with no acceleration. Each line here is as far as a line in Chrome on Windows (3 lines = 100 points in Chrome and Safari). Trackpads and Magic Mouse are left alone." = "Windows 每格滚动固定行数，没有加速。这里的每一行和 Windows 上 Chrome 的一行一样远（3 行在 Chrome 和 Safari 里是 100 点）。触控板和妙控鼠标不受影响。";
+"Windows scroll wheel" = "Windows 滚轮";
+"Lines per notch: %lld" = "每格行数：%lld";
+"Windows default: 3" = "Windows 默认：3";
+"Speed up quick strokes (not in Windows)" = "快速连滚时加速（Windows 没有）";
+"Most lines per notch: %lld" = "每格最多行数：%lld";
+"One more line every %lld notches" = "每 %lld 格加一行";
+"Stroke ends after" = "停顿多久算新一轮";
+"Notch" = "格";
+"Notch within one quick stroke" = "一轮快速滚动中的第几格";
+"Points scrolled in Chrome and Safari" = "在 Chrome 和 Safari 里滚动的点数";

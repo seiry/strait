@@ -7,6 +7,12 @@ import StraitCore
 final class Controller {
     let store = ConfigStore()
     let tap = EventTap()
+    let feelPointer = PointerFeelTap()
+    let feelWheel = WheelFeelTap()
+    private(set) var pointingServices: [PointingService] = []
+    private(set) var feelDisplays: [FeelDisplay] = []
+    private(set) var feelProblem: String?
+    private var pinnedDevices: [String] = []
     private(set) var config = StraitConfig()
     private(set) var connected: [ConnectedDisplay] = []
     private(set) var runtime: [RuntimeDisplay] = []
@@ -25,6 +31,13 @@ final class Controller {
         tick()
     }
 
+    func stop() {
+        timer?.invalidate()
+        PointingDevices.pin(pinnedDevices, to: PointingDevices.systemScale)
+        pinnedDevices = []
+        feelPointer.stop()
+    }
+
     func update(_ newConfig: StraitConfig) {
         config = newConfig
         store.save(config)
@@ -34,6 +47,18 @@ final class Controller {
     func setEnabled(_ enabled: Bool) {
         var next = config
         next.enabled = enabled
+        update(next)
+    }
+
+    func setWindowsPointer(_ enabled: Bool) {
+        var next = config
+        next.windowsFeel.pointer.enabled = enabled
+        update(next)
+    }
+
+    func setWindowsWheel(_ enabled: Bool) {
+        var next = config
+        next.windowsFeel.wheel.enabled = enabled
         update(next)
     }
 
@@ -71,8 +96,39 @@ final class Controller {
         }
         let usable = config.enabled && runtime.count == connected.count && runtime.count > 1
         tap.install(usable ? Engine(displays: runtime, options: EngineOptions(config: config)) : nil)
+        applyWindowsFeel(engine: usable ? Engine(displays: runtime, options: EngineOptions(config: config)) : nil)
         writeStatus()
         onChange?()
+    }
+
+    /// The pointer tap gets its own engine: an engine belongs to one tap thread.
+    private func applyWindowsFeel(engine: Engine?) {
+        let feel = config.windowsFeel
+        let wanted = feel.pointer.enabled ? feel.pointer.devices : []
+        if pinnedDevices != wanted {
+            PointingDevices.pin(pinnedDevices.filter { !wanted.contains($0) }, to: PointingDevices.systemScale)
+            pinnedDevices = wanted
+        }
+        feelProblem = nil
+        if feel.pointer.enabled {
+            if let stuck = PointingDevices.pin(wanted, to: Self.rawCountScale).first {
+                feelProblem = String(localized: "Could not set \(stuck.product) to raw counts")
+            }
+            if !PointingDevices.linearPointer {
+                feelProblem = String(localized: "Turn off pointer acceleration in System Settings > Mouse > Advanced")
+            }
+        }
+        feelDisplays = connected.map { FeelDisplay(bounds: $0.frame, pixelsPerPoint: Displays.pixelsPerPoint($0.id)) }
+        feelPointer.configure(settings: feel.pointer, curveSynthetic: feel.curveSyntheticPointer, displays: feelDisplays, engine: engine)
+        feelWheel.configure(settings: feel.wheel)
+        pointingServices = PointingDevices.services()
+    }
+
+    static let rawCountScale = 1.0
+
+    private func pinLost() -> Bool {
+        config.windowsFeel.pointer.enabled
+            && PointingDevices.matching(pinnedDevices).contains { abs($0.scale - Self.rawCountScale) > 1e-3 }
     }
 
     private func tick() {
@@ -89,6 +145,11 @@ final class Controller {
             _ = tap.start()
             onChange?()
         }
+        if trusted {
+            if !feelPointer.isRunning { _ = feelPointer.start() }
+            if !feelWheel.isRunning { _ = feelWheel.start() }
+        }
+        if pinLost() { rebuild() }
         writeStatus()
     }
 
@@ -106,7 +167,9 @@ final class Controller {
                 try? data.write(to: ConfigStore.directory.appendingPathComponent("trace.json"), options: .atomic)
             }
         }
+        writeFeelTrace()
         let counters = tap.snapshot()
+        let p = feelPointer.snapshot(), w = feelWheel.snapshot()
         store.writeStatus([
             "configModified": store.loadedModification?.timeIntervalSince1970 ?? 0,
             "enabled": config.enabled,
@@ -115,6 +178,22 @@ final class Controller {
             "events": counters.events,
             "crossings": counters.crossings,
             "holds": counters.holds,
+            "windowsFeel": [
+                "pointerTapRunning": feelPointer.isRunning,
+                "wheelTapRunning": feelWheel.isRunning,
+                "linearPointer": PointingDevices.linearPointer,
+                "problem": feelProblem ?? "",
+                "pointer": [
+                    "curved": p.curved, "crossings": p.crossings, "holds": p.holds,
+                    "skippedDevice": p.skippedDevice, "skippedSynthetic": p.skippedSynthetic,
+                    "skippedJump": p.skippedJump, "retapped": p.retapped,
+                    "meanBusyUs": p.curved > 0 ? Double(p.busyNanoseconds) / 1000 / Double(p.curved) : 0,
+                    "maxBusyUs": Double(p.maxBusyNanoseconds) / 1000,
+                    "tracePairs": p.tracePairs, "traceBreaks": p.traceBreaks,
+                ],
+                "wheel": ["notches": w.notches, "skippedContinuous": w.skippedContinuous, "retapped": w.retapped],
+                "devices": PointingDevices.matching(pinnedDevices).map { ["product": $0.product, "scale": $0.scale] },
+            ] as [String: Any],
             "displays": runtime.map { d in
                 [
                     "id": d.id,
@@ -123,6 +202,15 @@ final class Controller {
                 ] as [String: Any]
             },
         ])
+    }
+}
+
+extension Controller {
+    fileprivate func writeFeelTrace() {
+        let tracing = FileManager.default.fileExists(atPath: ConfigStore.directory.appendingPathComponent("trace").path)
+        feelPointer.setTracing(tracing)
+        guard tracing, let data = try? JSONSerialization.data(withJSONObject: feelPointer.traceSnapshot()) else { return }
+        try? data.write(to: ConfigStore.directory.appendingPathComponent("feel-trace.json"), options: .atomic)
     }
 }
 

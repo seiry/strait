@@ -116,7 +116,7 @@ public final class Engine {
         let motionMM = CGVector(
             dx: (raw.x - prev.x) * s.panel.width / s.frame.width,
             dy: (raw.y - prev.y) * s.panel.height / s.frame.height)
-        let hold = Self.holdPoint(exit, in: s.frame)
+        let hold = Self.holdPoint(raw, in: s.frame)
 
         if let neighbour = neighbour(of: source, side: side, exitMM: exitMM, motion: motionMM) {
             if options.resistance > 0 && !force() {
@@ -145,12 +145,13 @@ public final class Engine {
         return .hold(hold)
     }
 
-    /// Two points inside the edge: a hold on the shared boundary itself is not kept by the window server.
-    static func holdPoint(_ exit: CGPoint, in f: CGRect) -> CGPoint {
+    /// Where the motion would be, pulled two points inside: the pointer slides along a held edge, and a
+    /// hold on the shared boundary itself is not kept by the window server.
+    static func holdPoint(_ point: CGPoint, in f: CGRect) -> CGPoint {
         let inset = 2.0
         return CGPoint(
-            x: min(max(exit.x, f.minX + inset), f.maxX - 1 - inset),
-            y: min(max(exit.y, f.minY + inset), f.maxY - 1 - inset))
+            x: min(max(point.x, f.minX + inset), f.maxX - 1 - inset),
+            y: min(max(point.y, f.minY + inset), f.maxY - 1 - inset))
     }
 
     private func restart(at location: CGPoint) {

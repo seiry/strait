@@ -36,6 +36,17 @@ enum Displays {
         return names
     }
 
+    /// Physical pixels per point on a display, from its native mode.
+    static func pixelsPerPoint(_ display: CGDirectDisplayID) -> Double {
+        let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
+        let modes = CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode] ?? []
+        let nativeFlag: UInt32 = 0x0200_0000
+        let native = modes.first { $0.ioFlags & nativeFlag != 0 } ?? modes.max { $0.pixelWidth < $1.pixelWidth }
+        let points = CGDisplayBounds(display).width
+        guard let native, points > 0 else { return 1 }
+        return Double(native.pixelWidth) / points
+    }
+
     static func setOrigins(_ origins: [UInt32: CGPoint]) -> Bool {
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success, let config else { return false }

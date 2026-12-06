@@ -31,7 +31,30 @@
   选项都在玻璃检查器里，配有滑条和详细说明。应用运行时再次打开它会直接弹出编辑器，方便菜单栏图标被
   隐藏的时候使用。
 - **按布局调整系统排列**：让 macOS 的显示器排列跟随物理布局，跨屏拖动窗口时落点也符合预期。
+- **Windows 手感**（可选，独立标签页）：给你选中的鼠标套上 Windows 的指针加速曲线，滚轮也按 Windows 的
+  行数滚动。详见下文。
 - 英文和简体中文界面；登录时自动打开；在菜单栏中启用或停用。
+
+## Windows 手感
+
+「Windows 手感」标签页（菜单栏里两项各有开关）让滚轮鼠标用起来和在 Windows 上一样。两项默认都关闭。
+
+- **指针**：Windows 8 到 11「提高指针精确度」的曲线，取自注册表默认的 `SmoothMouseXCurve` 和
+  `SmoothMouseYCurve` 节点。每个报告取原始计数的径向长度除以 3.5，在曲线上查值（节点之间线性插值，
+  最后一段延长），再乘以「指针速度 / 10」和「显示器 DPI / 120」。每个轴各自保留带符号的亚像素余数，
+  向零截断，和 Windows 7 的实测行为一致。速度滑条用的是注册表 `MouseSensitivity` 的值（1 到 20；
+  设置里 11 格滑条的第 n 格是 2(n−1)，默认 10）。
+- **显示缩放**：「和 macOS 一样大」假设 Windows 的界面大小和 macOS 一样，光标在每块屏上走过的点数
+  相同；选定一个 Windows 缩放（100 % 到 200 %）则按物理像素移动，每块屏用它自己的像素密度。
+- **原始计数**：对选中的鼠标，Strait 把 HID 服务的 `HIDMouseAcceleration` 设为 1.0，关闭此功能或
+  退出应用时恢复系统设置里的跟踪速度。请在「系统设置 > 鼠标 > 高级」里关掉「指针加速」。触控板不受
+  影响。
+- **只有一个接管者**：曲线和跨屏引擎在同一个 HID 事件拦截里运行，每个报告只移动一次光标，所以跨屏
+  判断不会被自己移动光标造成的增量污染。
+- **滚轮**：Windows 没有滚轮加速，每格固定滚动若干行（默认 3 行）。Windows 上的 Chrome 每行滚
+  100/3 像素，macOS 上的 Chrome 和 Safari 按 `FixedPtDeltaAxis1` 每行滚 40 点，所以 3 行 Windows
+  换算成 2.5 行 Mac：100 点。只改写一格一格的滚轮事件，连续滚动（触控板、妙控鼠标）保持原样。另有一个
+  Windows 没有的可选项「快速连滚时加速」，在一次快速连滚里逐步增加行数。
 
 ## 安装
 
@@ -50,7 +73,7 @@
 `Resources/AppIcon.icon` 里的 Icon Composer 图标）。
 
 ```sh
-scripts/build-app.sh            # 生成 build/Strait.app 和 build/strait-e2e
+scripts/build-app.sh            # 生成 build/Strait.app、build/strait-e2e 和 build/strait-feel-e2e
 cp -R build/Strait.app /Applications/
 open /Applications/Strait.app
 ```
@@ -89,8 +112,16 @@ Strait 支持英文和简体中文，按系统的语言偏好顺序自动选择�
 STRAIT_E2E_ONLY=corner-within,corner-beyond ./build/strait-e2e build/e2e-one.json
 ```
 
-这些场景假设两台显示器左右并排。在配置文件夹里创建一个名为 `trace` 的文件，应用会把最近 300 次路由
-判断写入 `trace.json`。
+这些场景假设两台显示器左右并排；只有一块屏时，两套测试都会在旁边加一块 1920×1080 的虚拟显示器（私有
+`CGVirtualDisplay`），结束时移除。
+
+`build/strait-feel-e2e` 用同样的方式检查 Windows 手感，对照一份独立实现的曲线：不同速度下的光标位移、
+余数、设备过滤、开着曲线跨屏（慢速跨屏、快速甩动、顶着墙停住、沿着被挡住的边滑动、先触控板再鼠标），
+以及应用实际收到的滚轮行数。它会等到 2 秒内没有真实的鼠标移动才开始，有真实移动混进来时重跑该场景，
+结束时恢复配置和光标位置。
+
+在配置文件夹里创建一个名为 `trace` 的文件，应用会把最近 300 次路由判断写入 `trace.json`，Windows 手感
+的指针则把最近 600 个报告写入 `feel-trace.json`。
 
 ## 致谢
 

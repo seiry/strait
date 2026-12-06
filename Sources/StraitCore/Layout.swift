@@ -80,11 +80,13 @@ public struct StraitConfig: Codable, Equatable, Sendable {
     /// Viewing distance, in mm, at which a display keeps its real size.
     public var referenceDistance: Double
     public var displays: [DisplayLayout]
+    public var windowsFeel: WindowsFeelConfig
 
     public init(
         enabled: Bool = true, cornerCrossing: Double = 0, loopHorizontal: Bool = false,
         loopVertical: Bool = false, resistance: Double = 0, resistanceReset: Double = 0.6,
-        referenceDistance: Double = 600, displays: [DisplayLayout] = []
+        referenceDistance: Double = 600, displays: [DisplayLayout] = [],
+        windowsFeel: WindowsFeelConfig = WindowsFeelConfig()
     ) {
         self.enabled = enabled
         self.cornerCrossing = cornerCrossing
@@ -94,6 +96,7 @@ public struct StraitConfig: Codable, Equatable, Sendable {
         self.resistanceReset = resistanceReset
         self.referenceDistance = referenceDistance
         self.displays = displays
+        self.windowsFeel = windowsFeel
     }
 
     public init(from decoder: Decoder) throws {
@@ -108,6 +111,7 @@ public struct StraitConfig: Codable, Equatable, Sendable {
         referenceDistance =
             try c.decodeIfPresent(Double.self, forKey: .referenceDistance) ?? defaults.referenceDistance
         displays = try c.decodeIfPresent([DisplayLayout].self, forKey: .displays) ?? []
+        windowsFeel = try c.decodeIfPresent(WindowsFeelConfig.self, forKey: .windowsFeel) ?? defaults.windowsFeel
     }
 
     /// The layout entry for a connected display: by UUID first, then by a name only one display uses.
