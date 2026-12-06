@@ -1,5 +1,7 @@
 # Strait
 
+[![Build](https://github.com/seiry/strait/actions/workflows/build.yml/badge.svg)](https://github.com/seiry/strait/actions/workflows/build.yml)
+
 A native macOS menu bar app that moves the pointer between displays by their physical size and
 position, not by the pixel grid macOS lays them out on. Pure Swift and SwiftUI, no dependencies.
 Runs on macOS 14 or later; on macOS 26 and later the editor and icon use Liquid Glass.
@@ -25,6 +27,14 @@ An independent, from-scratch reimplementation of the ideas in
 - **Match System Arrangement**: sets the macOS arrangement to follow the physical layout, so windows
   dragged across displays land where you expect.
 - Launch at login, enable and disable from the menu bar.
+
+## Install
+
+Download `Strait.zip` from the [latest release](https://github.com/seiry/strait/releases/latest),
+unzip it and move `Strait.app` to `/Applications`. Release builds are signed ad hoc and not notarized,
+so macOS blocks the first launch: open it once, then choose **Open Anyway** in System Settings >
+Privacy & Security (or run `xattr -dr com.apple.quarantine /Applications/Strait.app`). Grant
+Accessibility access when asked; an ad hoc build needs the grant again after each update.
 
 ## Build
 
@@ -63,6 +73,9 @@ with the same keys. List the keys the code uses with:
 ```sh
 swift build --product Strait -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc /tmp/strait-strings
 ```
+
+`scripts/check-strings.sh` fails when a key in the code has no translation or a translation has no key;
+CI runs it on every push.
 
 ## End-to-end tests
 
