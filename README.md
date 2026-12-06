@@ -4,8 +4,8 @@ A native macOS menu bar app that moves the pointer between displays by their phy
 position, not by the pixel grid macOS lays them out on. Pure Swift and SwiftUI, no dependencies.
 Runs on macOS 14 or later; on macOS 26 and later the editor and icon use Liquid Glass.
 
-Written from scratch, inspired by the feature set of [LittleBigMouse](https://github.com/mgth/LittleBigMouse)
-(Windows).
+An independent, from-scratch reimplementation of the ideas in
+[LittleBigMouse](https://github.com/mgth/LittleBigMouse); see [Acknowledgements](#acknowledgements).
 
 ## Features
 
@@ -79,6 +79,25 @@ STRAIT_E2E_ONLY=corner-within,corner-beyond ./build/strait-e2e build/e2e-one.jso
 The scenarios assume two displays side by side. Creating a file named `trace` in the config folder
 makes the app write its last 300 routing decisions to `trace.json`.
 
+## Acknowledgements
+
+Strait would not exist without [LittleBigMouse](https://github.com/mgth/LittleBigMouse) by
+[Mathieu Grenet](https://github.com/mgth). The idea and the feature set come from it: a physical
+layout in millimetres, bezel compensation, blocked edges, corner crossing, looping and border
+resistance. Thanks also to [alextirgard00n](https://github.com/alextirgard00n/LittleBigMouse-Mac),
+whose macOS port showed the idea working on a Mac. Thank you both.
+
+Strait is not a port or a fork. It is an independent implementation written from scratch in Swift
+and contains no code from LittleBigMouse or its macOS port; only their public descriptions of the
+features were used. The reason for writing it is simple: on macOS, LittleBigMouse brings the .NET
+runtime along, and a pointer utility that runs all day should be a small native app with no
+dependencies.
+
+Strait is not affiliated with or endorsed by the LittleBigMouse project.
+
 ## License
 
-MIT
+Strait is released under the [MIT License](LICENSE).
+
+LittleBigMouse is licensed under GPL-3.0. Strait shares no code with it, so its license does not
+apply here; the acknowledgement above is a matter of credit, not of licensing.
