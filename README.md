@@ -43,12 +43,15 @@ An independent, from-scratch reimplementation of the ideas in
 The Windows Feel tab, with a menu bar toggle for each half, makes a wheel mouse feel the way it does on
 Windows. Both halves are off until you turn them on.
 
-- **Pointer**: the Windows 8 to 11 "Enhance pointer precision" curve, from the default
-  `SmoothMouseXCurve` / `SmoothMouseYCurve` registry knots. Per report the radial magnitude of the raw
-  counts, divided by 3.5, is looked up on the curve (linear between knots, the last segment extended),
-  then scaled by pointer speed / 10 and display DPI / 120. Each axis keeps a signed sub-pixel remainder
-  and truncates toward zero, as Windows 7 was measured to do. The speed slider takes the
-  `MouseSensitivity` registry value (1 to 20; slider notch n of 11 is 2(n−1), default 10).
+- **Pointer**: Windows 11's "Enhance pointer precision" state machine as audited in `win32kbase.sys`
+  by [windows-pointer-linux](https://github.com/junaga/windows-pointer-linux): the default
+  `SmoothMouseXCurve` / `SmoothMouseYCurve` knots in Q16 fixed point, scaled by pointer speed / 10 and
+  display DPI / 120 (DPI kept within 96 to 480). Per report the vector length is approximated as
+  `max(|x|, |y|) + min(|x|, |y|) / 2`, a step up to a higher curve segment averages the two segments'
+  gains for that one report, and signed Q16 remainders carry on each axis. The state is shared by
+  every mouse, as in Windows. The resulting Windows pixels become macOS points with their own
+  remainder; the cursor lands on whole points, since macOS rounds a warp down to one. The speed slider
+  takes the `MouseSensitivity` registry value (1 to 20; slider notch n of 11 is 2(n−1), default 10).
 - **Display scaling**: "Same size as macOS" models Windows at the same UI size as macOS, so the pointer
   covers the same points on every display; a fixed Windows scaling (100 to 200 %) moves physical pixels
   instead, using each display's own pixels per point.
@@ -156,6 +159,10 @@ by [Traian Svinti](https://github.com/svintit) (MIT), a Hammerspoon kit with a s
 maps the pointer by physical millimetres. Living with it proved the idea on this desk, and working
 on it taught the lesson Strait is built on: an event tap at the HID level cannot hold the pointer at
 an edge, a session tap can. Strait shares no code with it either. Thank you.
+
+The Windows pointer curve follows the Windows 11 audit published by
+[windows-pointer-linux](https://github.com/junaga/windows-pointer-linux) (BSD-3-Clause). Strait's
+Swift version was written from that description and checked report by report against its engine.
 
 ## License
 

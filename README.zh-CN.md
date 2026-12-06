@@ -39,11 +39,14 @@
 
 「Windows 手感」标签页（菜单栏里两项各有开关）让滚轮鼠标用起来和在 Windows 上一样。两项默认都关闭。
 
-- **指针**：Windows 8 到 11「提高指针精确度」的曲线，取自注册表默认的 `SmoothMouseXCurve` 和
-  `SmoothMouseYCurve` 节点。每个报告取原始计数的径向长度除以 3.5，在曲线上查值（节点之间线性插值，
-  最后一段延长），再乘以「指针速度 / 10」和「显示器 DPI / 120」。每个轴各自保留带符号的亚像素余数，
-  向零截断，和 Windows 7 的实测行为一致。速度滑条用的是注册表 `MouseSensitivity` 的值（1 到 20；
-  设置里 11 格滑条的第 n 格是 2(n−1)，默认 10）。
+- **指针**：Windows 11「提高指针精确度」的状态机，依据
+  [windows-pointer-linux](https://github.com/junaga/windows-pointer-linux) 对 `win32kbase.sys` 的审计：
+  注册表默认的 `SmoothMouseXCurve` 和 `SmoothMouseYCurve` 节点，用 Q16 定点数乘以「指针速度 / 10」和
+  「显示器 DPI / 120」（DPI 限制在 96 到 480）。每个报告的向量长度按 `max(|x|, |y|) + min(|x|, |y|) / 2`
+  近似；升到更高的曲线段时，这一个报告的增益取前后两段的平均；每个轴保留带符号的 Q16 余数。和
+  Windows 一样，所有鼠标共享同一份状态。算出的 Windows 像素再带余数换算成 macOS 的点；光标总是落在
+  整点上，因为 macOS 会把 warp 的位置向下取整。速度滑条用的是注册表 `MouseSensitivity` 的值（1 到
+  20；设置里 11 格滑条的第 n 格是 2(n−1)，默认 10）。
 - **显示缩放**：「和 macOS 一样大」假设 Windows 的界面大小和 macOS 一样，光标在每块屏上走过的点数
   相同；选定一个 Windows 缩放（100 % 到 200 %）则按物理像素移动，每块屏用它自己的像素密度。
 - **原始计数**：对选中的鼠标，Strait 把 HID 服务的 `HIDMouseAcceleration` 设为 1.0，关闭此功能或
@@ -140,6 +143,9 @@ Strait 不是移植，也不是分支。它是用 Swift 从零写起的独立实
 工具，用一个小小的 C 模块按物理毫米换算光标位置。用它的那段时间在这张桌子上验证了这个思路，而在它
 上面的改动也换来了 Strait 赖以成立的经验：在 HID 层拦截事件挡不住停在边上的光标，会话层拦截可以。
 Strait 同样不包含它的代码。谢谢。
+
+Windows 指针曲线依据 [windows-pointer-linux](https://github.com/junaga/windows-pointer-linux)（BSD-3-Clause
+协议）公开的 Windows 11 审计记录。Strait 的 Swift 实现按那份说明编写，并与它的引擎逐个报告对照验证过。
 
 ## 许可
 

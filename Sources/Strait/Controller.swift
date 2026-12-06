@@ -146,7 +146,11 @@ final class Controller {
             onChange?()
         }
         if trusted {
-            if !feelPointer.isRunning { _ = feelPointer.start() }
+            if !config.windowsFeel.pointer.enabled {
+                feelPointer.stop()
+            } else if !feelPointer.isRunning {
+                _ = feelPointer.start()
+            }
             if !feelWheel.isRunning { _ = feelWheel.start() }
         }
         if pinLost() { rebuild() }

@@ -65,71 +65,116 @@ public struct WindowsWheelSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// Windows 8 to 11 "Enhance pointer precision": the default SmoothMouseXCurve / SmoothMouseYCurve
-/// registry knots (16.16 fixed point), applied per report to the radial magnitude of raw counts.
+/// Windows 11 "Enhance pointer precision" as audited in win32kbase.sys (junaga/windows-pointer-linux,
+/// docs/research/windows-11.md): Q16 fixed point, default SmoothMouse knots, state shared by every mouse.
 public struct PointerBallistics: Sendable {
-    public static let knotsX: [Double] = [0, 0x6E15, 0x14000, 0x3DC29, 0x280000].map { Double($0) / 65536 }
-    public static let knotsY: [Double] = [0, 0x111FD, 0x42400, 0x12FC00, 0x1BBC000].map { Double($0) / 65536 }
-    static let countsPerLookup = 3.5
-    static let normalizationDPI = 120.0
-    static let unscaledDPI = 96.0
+    public static let knotsX: [Int64] = [0, 0x6E15, 0x14000, 0x3DC29, 0x280000]
+    public static let knotsY: [Int64] = [0, 0x111FD, 0x42400, 0x12FC00, 0x1BBC000]
+    static let one: Int64 = 1 << 16
+    static let dpiRange = 96...480
+    static let countLimit: Int64 = 32767
 
-    public var settings: WindowsPointerSettings
-    private var x = Axis()
-    private var y = Axis()
+    public var settings: WindowsPointerSettings {
+        didSet { curve = nil }
+    }
+    private var curve: Curve?
+    private var previousSegment = 0
+    private var pixelRemainder = (x: Int64(0), y: Int64(0))
+    private var pointRemainder = (x: 0.0, y: 0.0)
 
     public init(settings: WindowsPointerSettings) {
         self.settings = settings
     }
 
-    /// Windows pixels for one report of `magnitude` counts, before conversion to points.
-    public static func windowsPixels(magnitude: Double, sensitivity: Double, windowsDPI: Double) -> Double {
+    /// The integer DPI Windows builds the curve for: the chosen scaling, or the display's own density.
+    public func windowsDPI(displayPixelsPerPoint: Double) -> Int {
+        let dpi = settings.windowsDPI ?? 96 * pixelsPerPoint(displayPixelsPerPoint)
+        guard dpi.isFinite else { return Self.dpiRange.lowerBound }
+        return min(max(Int(dpi.rounded()), Self.dpiRange.lowerBound), Self.dpiRange.upperBound)
+    }
+
+    func pixelsPerPoint(_ display: Double) -> Double { settings.pixelsPerPoint ?? display }
+
+    var speed: Int64 { Int64(max(1, settings.sensitivity.rounded())) }
+
+    /// Windows pixels for a straight move of `magnitude` counts, for charts.
+    public func windowsPixels(magnitude: Double, dpi: Int) -> Double {
         guard magnitude > 0, magnitude.isFinite else { return 0 }
-        let lookup = magnitude / countsPerLookup
-        let segment = (0..<3).first { lookup <= knotsX[$0 + 1] } ?? 3
-        let slope = (knotsY[segment + 1] - knotsY[segment]) / (knotsX[segment + 1] - knotsX[segment])
-        let output = knotsY[segment] + slope * (lookup - knotsX[segment])
-        return sensitivity / 10 * windowsDPI / normalizationDPI * output
+        let curve = Curve(speed: speed, dpi: dpi)
+        let distance = magnitude * Double(Self.one)
+        let segment = curve.segment(Int64(distance))
+        return (Double(curve.slopes[segment]) * distance / Double(Self.one) + Double(curve.intercepts[segment])) / Double(Self.one)
     }
 
-    /// macOS points the pointer travels for one report of `magnitude` counts on a display with
-    /// `displayPixelsPerPoint` physical pixels per point.
+    /// macOS points the pointer travels for one straight report of `magnitude` counts.
     public func points(magnitude: Double, displayPixelsPerPoint: Double) -> Double {
-        let pixelsPerPoint = settings.pixelsPerPoint ?? displayPixelsPerPoint
-        let dpi = settings.windowsDPI ?? Self.unscaledDPI * pixelsPerPoint
-        guard pixelsPerPoint > 0 else { return 0 }
-        return Self.windowsPixels(magnitude: magnitude, sensitivity: settings.sensitivity, windowsDPI: dpi) / pixelsPerPoint
+        let ppp = pixelsPerPoint(displayPixelsPerPoint)
+        guard ppp > 0 else { return 0 }
+        return windowsPixels(magnitude: magnitude, dpi: windowsDPI(displayPixelsPerPoint: displayPixelsPerPoint)) / ppp
     }
 
-    /// Whole points to move for one report. Like Windows 7 (MarkC's measurements), each axis adds
-    /// its signed sub-point remainder, truncates toward zero and keeps the new remainder.
+    /// Windows pixels for one report, exactly as Windows computes them.
+    public mutating func windowsStep(dx: Int64, dy: Int64, dpi: Int) -> (x: Int64, y: Int64) {
+        guard dx != 0 || dy != 0 else { return (0, 0) }
+        if curve?.dpi != dpi || curve?.speed != speed { curve = Curve(speed: speed, dpi: dpi) }
+        guard let curve else { return (0, 0) }
+        let x = min(max(dx, -Self.countLimit), Self.countLimit) * Self.one
+        let y = min(max(dy, -Self.countLimit), Self.countLimit) * Self.one
+        let distance = max(abs(x), abs(y)) + (min(abs(x), abs(y)) >> 1)
+        let segment = curve.segment(distance)
+        var gain = curve.gain(segment, distance)
+        if previousSegment < segment { gain = (gain + curve.gain(previousSegment, distance)) >> 1 }
+        previousSegment = segment
+        let totalX = ((x * gain) >> 16) + pixelRemainder.x
+        let totalY = ((y * gain) >> 16) + pixelRemainder.y
+        pixelRemainder = (totalX % Self.one, totalY % Self.one)
+        return (totalX / Self.one, totalY / Self.one)
+    }
+
+    /// Whole points to move for one report: Windows pixels, then points with a signed remainder per
+    /// axis, truncated toward zero.
     public mutating func transform(dx: Double, dy: Double, displayPixelsPerPoint: Double) -> (x: Int64, y: Int64) {
-        guard dx.isFinite, dy.isFinite else {
-            reset()
-            return (0, 0)
-        }
-        let magnitude = hypot(dx, dy)
-        let scale = magnitude > 0 ? points(magnitude: magnitude, displayPixelsPerPoint: displayPixelsPerPoint) / magnitude : 0
-        return (x.emit(dx * scale), y.emit(dy * scale))
+        let ppp = pixelsPerPoint(displayPixelsPerPoint)
+        guard dx.isFinite, dy.isFinite, ppp > 0, ppp.isFinite else { return (0, 0) }
+        let pixels = windowsStep(dx: Int64(dx.rounded()), dy: Int64(dy.rounded()), dpi: windowsDPI(displayPixelsPerPoint: displayPixelsPerPoint))
+        let x = Double(pixels.x) / ppp + pointRemainder.x
+        let y = Double(pixels.y) / ppp + pointRemainder.y
+        let whole = (x: x.rounded(.towardZero), y: y.rounded(.towardZero))
+        pointRemainder = (x - whole.x, y - whole.y)
+        return (Int64(whole.x), Int64(whole.y))
     }
 
     public mutating func reset() {
-        x = Axis()
-        y = Axis()
+        previousSegment = 0
+        pixelRemainder = (0, 0)
+        pointRemainder = (0, 0)
     }
 
-    private struct Axis {
-        var remainder = 0.0
+    struct Curve: Sendable {
+        let speed: Int64
+        let dpi: Int
+        var x = [Int64](repeating: 0, count: 5)
+        var slopes = [Int64](repeating: 0, count: 4)
+        var intercepts = [Int64](repeating: 0, count: 4)
 
-        mutating func emit(_ value: Double) -> Int64 {
-            let total = value + remainder
-            guard total.isFinite, abs(total) < 1e6 else {
-                remainder = 0
-                return 0
+        init(speed: Int64, dpi: Int) {
+            self.speed = speed
+            self.dpi = dpi
+            let dpiFactor = (Int64(dpi) << 16) / 120
+            let speedFactor = (speed << 16) / 10
+            let y = PointerBallistics.knotsY.map { (((dpiFactor * $0) >> 16) * speedFactor) >> 16 }
+            x = PointerBallistics.knotsX.map { ($0 * 0x38000) >> 16 }
+            for i in 0..<4 {
+                let run = x[i + 1] - x[i]
+                slopes[i] = run == 0 ? 0 : ((y[i + 1] - y[i]) << 16) / run
+                intercepts[i] = y[i] - ((slopes[i] * x[i]) >> 16)
             }
-            let whole = total.rounded(.towardZero)
-            remainder = total - whole
-            return Int64(whole)
+        }
+
+        func segment(_ distance: Int64) -> Int { (0..<3).first { distance <= x[$0 + 1] } ?? 3 }
+
+        func gain(_ segment: Int, _ distance: Int64) -> Int64 {
+            slopes[segment] + (distance == 0 ? 0 : (intercepts[segment] << 16) / distance)
         }
     }
 }

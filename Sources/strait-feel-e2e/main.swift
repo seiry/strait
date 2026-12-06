@@ -29,39 +29,66 @@ struct Result: Codable {
 // MARK: Independent reference
 
 enum Reference {
-    static let knotsX = [0, 28181, 81920, 252969, 2621440].map { Double($0) / 65536 }
-    static let knotsY = [0, 70141, 271360, 1244160, 29081600].map { Double($0) / 65536 }
+    /// Windows 11 win32kbase arithmetic, written from the audit notes: Q16 knots, a
+    /// max+min/2 vector length, one-report averaging on an upward segment change, Q16 remainders.
+    static let knotsX: [Int64] = [0, 28181, 81920, 252969, 2621440]
+    static let knotsY: [Int64] = [0, 70141, 271360, 1244160, 29081600]
 
-    static func points(_ magnitude: Double, _ s: WindowsPointerSettings) -> Double {
-        let ppp = s.pixelsPerPoint ?? 1
-        let dpi = s.windowsDPI ?? 96 * ppp
-        let v = magnitude / 3.5
-        var i = 3
-        for k in 0..<3 where v <= knotsX[k + 1] { i = k; break }
-        let out = knotsY[i] + (knotsY[i + 1] - knotsY[i]) / (knotsX[i + 1] - knotsX[i]) * (v - knotsX[i])
-        return s.sensitivity / 10 * dpi / 120 * out / ppp
-    }
-
-    /// Whole points per report on each axis, carrying signed remainders, truncating toward zero.
     struct Mover {
         var settings: WindowsPointerSettings
-        var remainders = [0.0, 0.0]
+        var displayPixelsPerPoint = 1.0
+        var lastSegment = 0
+        var carry: [Int64] = [0, 0]
+        var pointCarry = [0.0, 0.0]
 
-        mutating func step(_ dx: Int, _ dy: Int) -> (Double, Double) {
-            let magnitude = hypot(Double(dx), Double(dy))
-            let scale = magnitude > 0 ? Reference.points(magnitude, settings) / magnitude : 0
-            var out = [0.0, 0.0]
+        var ppp: Double { settings.pixelsPerPoint ?? displayPixelsPerPoint }
+
+        var dpi: Int64 {
+            let raw = settings.windowsDPI ?? 96 * ppp
+            return Int64(min(480, max(96, raw.rounded())))
+        }
+
+        func line(_ k: Int) -> (slope: Int64, offset: Int64, x0: Int64, x1: Int64) {
+            let speed = (Int64(settings.sensitivity.rounded()) << 16) / 10
+            let scale = (dpi << 16) / 120
+            func px(_ i: Int) -> Int64 { (knotsX[i] * 0x38000) >> 16 }
+            func py(_ i: Int) -> Int64 { (((scale * knotsY[i]) >> 16) * speed) >> 16 }
+            let slope = ((py(k + 1) - py(k)) << 16) / (px(k + 1) - px(k))
+            return (slope, py(k) - ((slope * px(k)) >> 16), px(k), px(k + 1))
+        }
+
+        mutating func pixels(_ dx: Int, _ dy: Int) -> (Int64, Int64) {
+            if dx == 0 && dy == 0 { return (0, 0) }
+            let ax = Int64(abs(dx)) << 16, ay = Int64(abs(dy)) << 16
+            let length = max(ax, ay) + min(ax, ay) / 2
+            let k = (0..<4).first { length <= line($0).x1 || $0 == 3 }!
+            func gain(_ k: Int) -> Int64 { line(k).slope + (line(k).offset << 16) / length }
+            let g = lastSegment < k ? (gain(k) + gain(lastSegment)) >> 1 : gain(k)
+            lastSegment = k
+            var out: [Int64] = [0, 0]
             for (axis, counts) in [dx, dy].enumerated() {
-                let value = Double(counts) * scale + remainders[axis]
-                out[axis] = value.rounded(.towardZero)
-                remainders[axis] = value - out[axis]
+                let total = (((Int64(counts) << 16) * g) >> 16) + carry[axis]
+                out[axis] = total / 65536
+                carry[axis] = total - out[axis] * 65536
+            }
+            return (out[0], out[1])
+        }
+
+        /// Whole points per report on each axis, carrying signed remainders, truncating toward zero.
+        mutating func step(_ dx: Int, _ dy: Int) -> (Double, Double) {
+            let (px, py) = pixels(dx, dy)
+            var out = [0.0, 0.0]
+            for (axis, value) in [px, py].enumerated() {
+                let total = Double(value) / ppp + pointCarry[axis]
+                out[axis] = total.rounded(.towardZero)
+                pointCarry[axis] = total - out[axis]
             }
             return (out[0], out[1])
         }
     }
 
-    static func travel(_ packets: [(Int, Int)], events: Int, _ s: WindowsPointerSettings) -> [Double] {
-        var mover = Mover(settings: s)
+    static func travel(_ packets: [(Int, Int)], events: Int, _ s: WindowsPointerSettings, displayPixelsPerPoint: Double = 1) -> [Double] {
+        var mover = Mover(settings: s, displayPixelsPerPoint: displayPixelsPerPoint)
         var total = [0.0, 0.0]
         for i in 0..<events {
             let p = packets[i % packets.count]
@@ -301,6 +328,14 @@ func pointsY(_ mm: Double, on d: RuntimeDisplay) -> Double {
     d.toPoints(CGPoint(x: d.panel.minX, y: mm)).y
 }
 
+func nativePixelsPerPoint(_ display: CGDirectDisplayID) -> Double {
+    let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
+    let modes = CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode] ?? []
+    let native = modes.first { $0.ioFlags & 0x0200_0000 != 0 } ?? modes.max { $0.pixelWidth < $1.pixelWidth }
+    let width = CGDisplayBounds(display).width
+    return native.map { Double($0.pixelWidth) / width } ?? 1
+}
+
 func fmt(_ p: CGPoint) -> String { String(format: "(%.0f, %.0f)", p.x, p.y) }
 
 // MARK: Run
@@ -390,7 +425,7 @@ do {
     sameSize.windowsFeel.pointer.pixelsPerPoint = nil
     scenario("same size") {
         straight("pointer curve: same UI size as macOS, (4,3)", sameSize, [(4, 3)], events: 50,
-                 expected: Reference.travel([(4, 3)], events: 50, sameSize.windowsFeel.pointer))
+                 expected: Reference.travel([(4, 3)], events: 50, sameSize.windowsFeel.pointer, displayPixelsPerPoint: nativePixelsPerPoint(CGMainDisplayID())))
     }
     scenario("throughput") {
         try write(curved)

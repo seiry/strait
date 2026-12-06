@@ -169,7 +169,6 @@ final class PointerFeelTap {
             return
         }
         if sender != lastSender {
-            ballistics.reset()
             lastSender = sender
             lastTarget = nil
         }
@@ -181,7 +180,6 @@ final class PointerFeelTap {
             dy = location.y - moved.y
         }
         guard hypot(dx, dy) <= Self.jumpCounts else {
-            ballistics.reset()
             lastTarget = nil
             counters.skippedJump += 1
             record(.jump, event)
