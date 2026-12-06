@@ -3,16 +3,21 @@ import ApplicationServices
 import CShims
 import StraitCore
 
+struct FeelDisplay: Equatable {
+    let bounds: CGRect
+    let pixelsPerPoint: Double
+}
+
 /// Owns the config, the connected displays and the tap. Main thread only.
 final class Controller {
     let store = ConfigStore()
     let tap = EventTap()
-    let feelPointer = PointerFeelTap()
     let feelWheel = WheelFeelTap()
     private(set) var pointingServices: [PointingService] = []
     private(set) var feelDisplays: [FeelDisplay] = []
     private(set) var feelProblem: String?
-    private var pinnedDevices: [String] = []
+    /// Services carrying our table, with the table each had before.
+    private var tabled: [UInt64: (service: PointingService, original: Data?)] = [:]
     private(set) var config = StraitConfig()
     private(set) var connected: [ConnectedDisplay] = []
     private(set) var runtime: [RuntimeDisplay] = []
@@ -33,9 +38,7 @@ final class Controller {
 
     func stop() {
         timer?.invalidate()
-        PointingDevices.pin(pinnedDevices, to: PointingDevices.systemScale)
-        pinnedDevices = []
-        feelPointer.stop()
+        restoreTables(keeping: [])
     }
 
     func update(_ newConfig: StraitConfig) {
@@ -96,39 +99,51 @@ final class Controller {
         }
         let usable = config.enabled && runtime.count == connected.count && runtime.count > 1
         tap.install(usable ? Engine(displays: runtime, options: EngineOptions(config: config)) : nil)
-        applyWindowsFeel(engine: usable ? Engine(displays: runtime, options: EngineOptions(config: config)) : nil)
+        feelDisplays = connected.map { FeelDisplay(bounds: $0.frame, pixelsPerPoint: Displays.pixelsPerPoint($0.id)) }
+        feelWheel.configure(settings: config.windowsFeel.wheel)
+        applyPointerTables()
         writeStatus()
         onChange?()
+        NotificationCenter.default.post(name: Self.configChanged, object: self)
     }
 
-    /// The pointer tap gets its own engine: an engine belongs to one tap thread.
-    private func applyWindowsFeel(engine: Engine?) {
-        let feel = config.windowsFeel
-        let wanted = feel.pointer.enabled ? feel.pointer.devices : []
-        if pinnedDevices != wanted {
-            PointingDevices.pin(pinnedDevices.filter { !wanted.contains($0) }, to: PointingDevices.systemScale)
-            pinnedDevices = wanted
+    static let configChanged = Notification.Name("StraitConfigChanged")
+
+    /// Puts the Windows table on every service that moves a chosen mouse and takes it off the rest.
+    /// Cheap when nothing changed, so the timer also uses it to repair what macOS resets.
+    private func applyPointerTables() {
+        let services = PointingDevices.services()
+        pointingServices = services
+        let pointer = config.windowsFeel.pointer
+        let targets = pointer.enabled ? PointingDevices.targets(for: pointer.devices, in: services) : []
+        restoreTables(keeping: Set(targets.map(\.id)), services: services)
+        let ballistics = PointerBallistics(settings: pointer)
+        let density = densityUnderPointer
+        var stuck: [String] = []
+        for service in targets {
+            let table = ballistics.accelerationTable(displayPixelsPerPoint: density, resolution: service.resolution ?? Self.defaultResolution,
+                                                     acceleration: PointerTable.pinnedAcceleration)
+            if PointerTable.isInstalled(table, on: service) { continue }
+            if tabled[service.id] == nil { tabled[service.id] = (service, PointerTable.copyTable(service)) }
+            if !PointerTable.install(table, on: service) { stuck.append(service.matchName) }
         }
-        feelProblem = nil
-        if feel.pointer.enabled {
-            if let stuck = PointingDevices.pin(wanted, to: Self.rawCountScale).first {
-                feelProblem = String(localized: "Could not set \(stuck.product) to raw counts")
-            }
-            if !PointingDevices.linearPointer {
-                feelProblem = String(localized: "Turn off pointer acceleration in System Settings > Mouse > Advanced")
-            }
-        }
-        feelDisplays = connected.map { FeelDisplay(bounds: $0.frame, pixelsPerPoint: Displays.pixelsPerPoint($0.id)) }
-        feelPointer.configure(settings: feel.pointer, curveSynthetic: feel.curveSyntheticPointer, displays: feelDisplays, engine: engine)
-        feelWheel.configure(settings: feel.wheel)
-        pointingServices = PointingDevices.services()
+        feelProblem = stuck.isEmpty ? nil : String(localized: "Could not put the Windows curve on \(stuck.joined(separator: ", "))")
     }
 
-    static let rawCountScale = 1.0
+    private func restoreTables(keeping: Set<UInt64>, services: [PointingService]? = nil) {
+        let live = services ?? PointingDevices.services()
+        for (id, entry) in tabled where !keeping.contains(id) {
+            if let service = live.first(where: { $0.id == id }) { PointerTable.restore(service, originalTable: entry.original) }
+            tabled[id] = nil
+        }
+    }
 
-    private func pinLost() -> Bool {
-        config.windowsFeel.pointer.enabled
-            && PointingDevices.matching(pinnedDevices).contains { abs($0.scale - Self.rawCountScale) > 1e-3 }
+    /// macOS's default when a mouse reports no HIDPointerResolution.
+    static let defaultResolution = 400.0
+
+    private var densityUnderPointer: Double {
+        let location = CGEvent(source: nil)?.location ?? .zero
+        return (feelDisplays.first { $0.bounds.contains(location) } ?? feelDisplays.first)?.pixelsPerPoint ?? 1
     }
 
     private func tick() {
@@ -145,15 +160,8 @@ final class Controller {
             _ = tap.start()
             onChange?()
         }
-        if trusted {
-            if !config.windowsFeel.pointer.enabled {
-                feelPointer.stop()
-            } else if !feelPointer.isRunning {
-                _ = feelPointer.start()
-            }
-            if !feelWheel.isRunning { _ = feelWheel.start() }
-        }
-        if pinLost() { rebuild() }
+        if trusted && !feelWheel.isRunning { _ = feelWheel.start() }
+        applyPointerTables()
         writeStatus()
     }
 
@@ -171,9 +179,8 @@ final class Controller {
                 try? data.write(to: ConfigStore.directory.appendingPathComponent("trace.json"), options: .atomic)
             }
         }
-        writeFeelTrace()
         let counters = tap.snapshot()
-        let p = feelPointer.snapshot(), w = feelWheel.snapshot()
+        let w = feelWheel.snapshot()
         store.writeStatus([
             "configModified": store.loadedModification?.timeIntervalSince1970 ?? 0,
             "enabled": config.enabled,
@@ -183,20 +190,10 @@ final class Controller {
             "crossings": counters.crossings,
             "holds": counters.holds,
             "windowsFeel": [
-                "pointerTapRunning": feelPointer.isRunning,
                 "wheelTapRunning": feelWheel.isRunning,
-                "linearPointer": PointingDevices.linearPointer,
                 "problem": feelProblem ?? "",
-                "pointer": [
-                    "curved": p.curved, "crossings": p.crossings, "holds": p.holds,
-                    "skippedDevice": p.skippedDevice, "skippedSynthetic": p.skippedSynthetic,
-                    "skippedJump": p.skippedJump, "retapped": p.retapped,
-                    "meanBusyUs": p.curved > 0 ? Double(p.busyNanoseconds) / 1000 / Double(p.curved) : 0,
-                    "maxBusyUs": Double(p.maxBusyNanoseconds) / 1000,
-                    "tracePairs": p.tracePairs, "traceBreaks": p.traceBreaks,
-                ],
                 "wheel": ["notches": w.notches, "skippedContinuous": w.skippedContinuous, "retapped": w.retapped],
-                "devices": PointingDevices.matching(pinnedDevices).map { ["product": $0.product, "scale": $0.scale] },
+                "pointerTables": tabled.values.map { ["id": $0.service.id, "product": $0.service.product] },
             ] as [String: Any],
             "displays": runtime.map { d in
                 [
@@ -206,15 +203,6 @@ final class Controller {
                 ] as [String: Any]
             },
         ])
-    }
-}
-
-extension Controller {
-    fileprivate func writeFeelTrace() {
-        let tracing = FileManager.default.fileExists(atPath: ConfigStore.directory.appendingPathComponent("trace").path)
-        feelPointer.setTracing(tracing)
-        guard tracing, let data = try? JSONSerialization.data(withJSONObject: feelPointer.traceSnapshot()) else { return }
-        try? data.write(to: ConfigStore.directory.appendingPathComponent("feel-trace.json"), options: .atomic)
     }
 }
 

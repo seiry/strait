@@ -29,7 +29,7 @@ private struct PointerFeelCard: View {
     var body: some View {
         let settings = pointer.wrappedValue
         Card("Pointer", symbol: "cursorarrow.motionlines",
-             footer: Text("The Enhance pointer precision curve of Windows 8 to 11, applied to the raw counts of the mice you pick, before crossing between displays.")) {
+             footer: Text("The Enhance pointer precision curve of Windows 8 to 11, written into the acceleration table macOS applies to the mice you pick: no event tap, no cursor warps.")) {
             SwitchRow("Windows pointer acceleration", isOn: pointer.enabled)
             chart(settings)
             Divider()
@@ -107,15 +107,26 @@ private struct PointerFeelCard: View {
     }
 
     private func mice(_ settings: WindowsPointerSettings) -> some View {
-        let names = Array(Set(model.controller.pointingServices.map(\.matchName))).sorted()
+        let services = model.controller.pointingServices
+        let grabbed = Karabiner.grabbedPointingDevices()
+        let chosen: (String) -> Bool = { name in settings.devices.contains { name.hasPrefix($0) } }
+        let names = Array(Set(services.filter { !$0.isKarabinerPointer || chosen($0.matchName) }.map(\.matchName))).sorted()
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(names, id: \.self) { name in
                 SwitchRow(verbatim: name, isOn: Binding(
-                    get: { settings.devices.contains { name.hasPrefix($0) } },
+                    get: { chosen(name) },
                     set: { on in
                         pointer.wrappedValue.devices.removeAll { name.hasPrefix($0) }
                         if on { pointer.wrappedValue.devices.append(name) }
                     }))
+                let viaKarabiner = services.contains {
+                    $0.matchName == name && grabbed.contains(Karabiner.DeviceID(vendor: $0.vendorID, product: $0.productID))
+                }
+                if viaKarabiner {
+                    Text("Karabiner replays this mouse through its virtual pointer, so the curve goes there too and moves every mouse Karabiner modifies.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if names.isEmpty { Text("No mouse found").foregroundStyle(.secondary) }
         }

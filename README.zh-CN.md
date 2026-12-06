@@ -39,21 +39,25 @@
 
 「Windows 手感」标签页（菜单栏里两项各有开关）让滚轮鼠标用起来和在 Windows 上一样。两项默认都关闭。
 
-- **指针**：Windows 11「提高指针精确度」的状态机，依据
+- **指针**：Windows 11 的「提高指针精确度」曲线，依据
   [windows-pointer-linux](https://github.com/junaga/windows-pointer-linux) 对 `win32kbase.sys` 的审计：
   注册表默认的 `SmoothMouseXCurve` 和 `SmoothMouseYCurve` 节点，用 Q16 定点数乘以「指针速度 / 10」和
-  「显示器 DPI / 120」（DPI 限制在 96 到 480）。每个报告的向量长度按 `max(|x|, |y|) + min(|x|, |y|) / 2`
-  近似；升到更高的曲线段时，这一个报告的增益取前后两段的平均；每个轴保留带符号的 Q16 余数。和
-  Windows 一样，所有鼠标共享同一份状态。算出的 Windows 像素再带余数换算成 macOS 的点；光标总是落在
-  整点上，因为 macOS 会把 warp 的位置向下取整。速度滑条用的是注册表 `MouseSensitivity` 的值（1 到
+  「显示器 DPI / 120」（DPI 限制在 96 到 480）。速度滑条用的是注册表 `MouseSensitivity` 的值（1 到
   20；设置里 11 格滑条的第 n 格是 2(n−1)，默认 10）。
+- **由 macOS 自己执行**：Strait 把这些节点作为指针加速表（`HIDPointerAccelerationTable`，查表算法，
+  关闭线性缩放，`HIDMouseAcceleration` 设为 1.0）写进选中鼠标的 HID 服务。之后由 macOS 自己的 HID
+  过滤器在原生指针走的那条路上逐报告套用曲线：没有事件拦截，也不强制挪动光标。这张表从原点开始分段
+  线性、超出最后一个节点按最后一段延伸，和 Windows 一样，所以横竖方向的每个报告和 Windows 完全一致
+  （实测每个报告误差在 0.004 点以内）。剩下三处小差别：macOS 按 `hypot` 计算斜向报告的长度，而不是
+  `max + min / 2`（45° 时约差 6%）；升到更高曲线段的那一个报告不做两段平均；保留小数点位，而不是
+  整像素加余数。
+- **Karabiner**：Karabiner-Elements 修改某只鼠标时，会独占它并通过自己的虚拟指针重放移动，所以表也会
+  写到「Karabiner DriverKit VirtualHIDPointing」上，对 Karabiner 接管的所有鼠标生效。
+- **维护**：Strait 每半秒检查一次，macOS 重置设备（系统设置、睡眠唤醒、重新插拔、Karabiner 重启）
+  后会把表装回去。关闭此功能或退出应用时恢复线性缩放和系统设置里的跟踪速度。设备上的表只能替换、不能
+  删除，所以如果系统设置里开着「指针加速」，Windows 曲线会一直留到鼠标重新连接。触控板不受影响。
 - **显示缩放**：「和 macOS 一样大」假设 Windows 的界面大小和 macOS 一样，光标在每块屏上走过的点数
-  相同；选定一个 Windows 缩放（100 % 到 200 %）则按物理像素移动，每块屏用它自己的像素密度。
-- **原始计数**：对选中的鼠标，Strait 把 HID 服务的 `HIDMouseAcceleration` 设为 1.0，关闭此功能或
-  退出应用时恢复系统设置里的跟踪速度。请在「系统设置 > 鼠标 > 高级」里关掉「指针加速」。触控板不受
-  影响。
-- **只有一个接管者**：曲线和跨屏引擎在同一个 HID 事件拦截里运行，每个报告只移动一次光标，所以跨屏
-  判断不会被自己移动光标造成的增量污染。
+  相同；选定一个 Windows 缩放（100 % 到 200 %）则按物理像素移动，用光标所在屏幕的像素密度。
 - **滚轮**：Windows 没有滚轮加速，每格固定滚动若干行（默认 3 行）。Windows 上的 Chrome 每行滚
   100/3 像素，macOS 上的 Chrome 和 Safari 按 `FixedPtDeltaAxis1` 每行滚 40 点，所以 3 行 Windows
   换算成 2.5 行 Mac：100 点。只改写一格一格的滚轮事件，连续滚动（触控板、妙控鼠标）保持原样。另有一个
@@ -118,13 +122,13 @@ STRAIT_E2E_ONLY=corner-within,corner-beyond ./build/strait-e2e build/e2e-one.jso
 这些场景假设两台显示器左右并排；只有一块屏时，两套测试都会在旁边加一块 1920×1080 的虚拟显示器（私有
 `CGVirtualDisplay`），结束时移除。
 
-`build/strait-feel-e2e` 用同样的方式检查 Windows 手感，对照一份独立实现的曲线：不同速度下的光标位移、
-余数、设备过滤、开着曲线跨屏（慢速跨屏、快速甩动、顶着墙停住、沿着被挡住的边滑动、先触控板再鼠标），
-以及应用实际收到的滚轮行数。它会等到 2 秒内没有真实的鼠标移动才开始，有真实移动混进来时重跑该场景，
-结束时恢复配置和光标位置。
+`build/strait-feel-e2e` 在 macOS 实际执行的地方检查 Windows 手感：用 `hidutil dump services` 读出每个
+HID 服务的加速器，把表的分段和一份独立实现的 Windows 节点对照，覆盖选中的鼠标、Karabiner 独占时的
+虚拟指针、改设置之后、设备在 Strait 背后被重置之后。它还检查 Strait 没有 HID 层的指针拦截、其他设备
+的加速器不变、关闭后恢复系统设置的速度，以及应用实际收到的滚轮行数。它不移动光标，等到 2 秒内没有
+真实的鼠标移动才开始，结束时恢复配置。
 
-在配置文件夹里创建一个名为 `trace` 的文件，应用会把最近 300 次路由判断写入 `trace.json`，Windows 手感
-的指针则把最近 600 个报告写入 `feel-trace.json`。
+在配置文件夹里创建一个名为 `trace` 的文件，应用会把最近 300 次路由判断写入 `trace.json`。
 
 ## 致谢
 

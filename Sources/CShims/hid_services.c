@@ -8,32 +8,11 @@
 #include <math.h>
 #include <string.h>
 
-typedef struct __IOHIDEvent *IOHIDEventRef;
-extern IOHIDEventRef CGEventCopyIOHIDEvent(CGEventRef);
-extern uint64_t IOHIDEventGetSenderID(IOHIDEventRef);
-
-
-uint64_t strait_event_sender(CGEventRef event) {
-    IOHIDEventRef hid = CGEventCopyIOHIDEvent(event);
-    if (!hid) return 0;
-    uint64_t sender = IOHIDEventGetSenderID(hid);
-    CFRelease(hid);
-    return sender;
-}
+#include <dlfcn.h>
 
 static bool copyString(CFTypeRef value, char *out, size_t length) {
     return value && CFGetTypeID(value) == CFStringGetTypeID()
         && CFStringGetCString(value, out, (CFIndex)length, kCFStringEncodingUTF8);
-}
-
-bool strait_service_product(uint64_t registry_id, char *out, size_t length) {
-    io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(registry_id));
-    if (!service) return false;
-    CFTypeRef product = IORegistryEntryCreateCFProperty(service, CFSTR("Product"), kCFAllocatorDefault, 0);
-    IOObjectRelease(service);
-    bool ok = copyString(product, out, length);
-    if (product) CFRelease(product);
-    return ok;
 }
 
 static double fixedProperty(IOHIDServiceClientRef service, CFStringRef key) {
@@ -42,6 +21,14 @@ static double fixedProperty(IOHIDServiceClientRef service, CFStringRef key) {
     if (value && CFGetTypeID(value) == CFNumberGetTypeID()) CFNumberGetValue(value, kCFNumberDoubleType, &result);
     if (value) CFRelease(value);
     return result / 65536.0;
+}
+
+static int64_t intProperty(IOHIDServiceClientRef service, CFStringRef key) {
+    CFTypeRef value = IOHIDServiceClientCopyProperty(service, key);
+    int64_t result = 0;
+    if (value && CFGetTypeID(value) == CFNumberGetTypeID()) CFNumberGetValue(value, kCFNumberSInt64Type, &result);
+    if (value) CFRelease(value);
+    return result;
 }
 
 static uint64_t registryID(IOHIDServiceClientRef service) {
@@ -53,15 +40,27 @@ static uint64_t registryID(IOHIDServiceClientRef service) {
 
 typedef bool (*ServiceVisitor)(IOHIDServiceClientRef service, void *context);
 
+typedef IOHIDEventSystemClientRef (*ClientCreate)(CFAllocatorRef);
+
+/// The SDK only declares the simple client, which ignores writes to acceleration properties; the
+/// full client is exported but undeclared.
+static IOHIDEventSystemClientRef sharedClient(void) {
+    static IOHIDEventSystemClientRef client = NULL;
+    if (!client) {
+        ClientCreate create = (ClientCreate)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
+        client = create ? create(kCFAllocatorDefault) : IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault);
+    }
+    return client;
+}
+
 static void eachService(ServiceVisitor visit, void *context) {
-    IOHIDEventSystemClientRef client = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault);
+    IOHIDEventSystemClientRef client = sharedClient();
     if (!client) return;
     CFArrayRef services = IOHIDEventSystemClientCopyServices(client);
     for (CFIndex i = 0; services && i < CFArrayGetCount(services); ++i) {
         if (!visit((IOHIDServiceClientRef)CFArrayGetValueAtIndex(services, i), context)) break;
     }
     if (services) CFRelease(services);
-    CFRelease(client);
 }
 
 static bool isPointer(IOHIDServiceClientRef service) {
@@ -98,6 +97,9 @@ static bool listService(IOHIDServiceClientRef service, void *context) {
     if (!named) return true;
     row->registry_id = registryID(service);
     row->scale = scale;
+    row->vendor_id = (int32_t)intProperty(service, CFSTR("VendorID"));
+    row->product_id = (int32_t)intProperty(service, CFSTR("ProductID"));
+    row->resolution = fixedProperty(service, CFSTR("HIDPointerResolution"));
     return ++listing->count < listing->capacity;
 }
 
@@ -109,23 +111,35 @@ int strait_pointing_services(strait_pointing_service *out, int capacity) {
 
 typedef struct {
     uint64_t id;
-    double scale;
+    CFStringRef key;
+    CFTypeRef value;
     bool done;
-} ScaleRequest;
+} PropertyRequest;
 
-static bool scaleService(IOHIDServiceClientRef service, void *context) {
-    ScaleRequest *request = context;
+static bool copyServiceProperty(IOHIDServiceClientRef service, void *context) {
+    PropertyRequest *request = context;
     if (registryID(service) != request->id) return true;
-    int32_t fixed = (int32_t)lround(request->scale * 65536.0);
-    CFNumberRef number = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &fixed);
-    request->done = IOHIDServiceClientSetProperty(service, CFSTR("HIDMouseAcceleration"), number);
-    CFRelease(number);
+    request->value = IOHIDServiceClientCopyProperty(service, request->key);
+    request->done = true;
     return false;
 }
 
-bool strait_set_service_scale(uint64_t registry_id, double scale) {
-    ScaleRequest request = {registry_id, scale, false};
-    eachService(scaleService, &request);
+CFTypeRef strait_service_copy_property(uint64_t registry_id, CFStringRef key) {
+    PropertyRequest request = {registry_id, key, NULL, false};
+    eachService(copyServiceProperty, &request);
+    return request.value;
+}
+
+static bool setServiceProperty(IOHIDServiceClientRef service, void *context) {
+    PropertyRequest *request = context;
+    if (registryID(service) != request->id) return true;
+    request->done = IOHIDServiceClientSetProperty(service, request->key, request->value);
+    return false;
+}
+
+bool strait_service_set_property(uint64_t registry_id, CFStringRef key, CFTypeRef value) {
+    PropertyRequest request = {registry_id, key, value, false};
+    eachService(setServiceProperty, &request);
     return request.done;
 }
 

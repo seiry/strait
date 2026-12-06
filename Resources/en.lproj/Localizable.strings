@@ -83,13 +83,13 @@
 /* Windows Feel: menu */
 "Windows Pointer Acceleration" = "Windows Pointer Acceleration";
 "Windows Scroll Wheel" = "Windows Scroll Wheel";
-"Could not set %@ to raw counts" = "Could not set %@ to raw counts";
-"Turn off pointer acceleration in System Settings > Mouse > Advanced" = "Turn off pointer acceleration in System Settings > Mouse > Advanced";
+"Could not put the Windows curve on %@" = "Could not put the Windows curve on %@";
 
 /* Windows Feel: tab */
 "Windows Feel" = "Windows Feel";
 "Pointer" = "Pointer";
-"The Enhance pointer precision curve of Windows 8 to 11, applied to the raw counts of the mice you pick, before crossing between displays." = "The Enhance pointer precision curve of Windows 8 to 11, applied to the raw counts of the mice you pick, before crossing between displays.";
+"The Enhance pointer precision curve of Windows 8 to 11, written into the acceleration table macOS applies to the mice you pick: no event tap, no cursor warps." = "The Enhance pointer precision curve of Windows 8 to 11, written into the acceleration table macOS applies to the mice you pick: no event tap, no cursor warps.";
+"Karabiner replays this mouse through its virtual pointer, so the curve goes there too and moves every mouse Karabiner modifies." = "Karabiner replays this mouse through its virtual pointer, so the curve goes there too and moves every mouse Karabiner modifies.";
 "Windows pointer acceleration" = "Windows pointer acceleration";
 "Windows pointer speed" = "Windows pointer speed";
 "%lld: notch %lld of 11 on the Windows slider" = "%lld: notch %lld of 11 on the Windows slider";

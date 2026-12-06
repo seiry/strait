@@ -4,8 +4,6 @@ import Foundation
 public struct WindowsFeelConfig: Codable, Equatable, Sendable {
     public var pointer = WindowsPointerSettings()
     public var wheel = WindowsWheelSettings()
-    /// Test hook for the E2E harness: also curve pointer motion that no HID service sent.
-    public var curveSyntheticPointer = false
 
     public init() {}
 
@@ -13,7 +11,6 @@ public struct WindowsFeelConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         pointer = try c.decodeIfPresent(WindowsPointerSettings.self, forKey: .pointer) ?? pointer
         wheel = try c.decodeIfPresent(WindowsWheelSettings.self, forKey: .wheel) ?? wheel
-        curveSyntheticPointer = try c.decodeIfPresent(Bool.self, forKey: .curveSyntheticPointer) ?? false
     }
 }
 
@@ -26,7 +23,7 @@ public struct WindowsPointerSettings: Codable, Equatable, Sendable {
     public var windowsDPI: Double?
     /// Physical pixels per macOS point; nil reads each display's own.
     public var pixelsPerPoint: Double?
-    /// HID services, by Product prefix, whose motion gets the Windows curve.
+    /// HID services, by Product prefix, that get the Windows curve.
     public var devices: [String] = []
 
     public init() {}
@@ -66,21 +63,14 @@ public struct WindowsWheelSettings: Codable, Equatable, Sendable {
 }
 
 /// Windows 11 "Enhance pointer precision" as audited in win32kbase.sys (junaga/windows-pointer-linux,
-/// docs/research/windows-11.md): Q16 fixed point, default SmoothMouse knots, state shared by every mouse.
+/// docs/research/windows-11.md): Q16 fixed point, default SmoothMouse knots.
 public struct PointerBallistics: Sendable {
     public static let knotsX: [Int64] = [0, 0x6E15, 0x14000, 0x3DC29, 0x280000]
     public static let knotsY: [Int64] = [0, 0x111FD, 0x42400, 0x12FC00, 0x1BBC000]
     static let one: Int64 = 1 << 16
     static let dpiRange = 96...480
-    static let countLimit: Int64 = 32767
 
-    public var settings: WindowsPointerSettings {
-        didSet { curve = nil }
-    }
-    private var curve: Curve?
-    private var previousSegment = 0
-    private var pixelRemainder = (x: Int64(0), y: Int64(0))
-    private var pointRemainder = (x: 0.0, y: 0.0)
+    public var settings: WindowsPointerSettings
 
     public init(settings: WindowsPointerSettings) {
         self.settings = settings
@@ -97,7 +87,7 @@ public struct PointerBallistics: Sendable {
 
     var speed: Int64 { Int64(max(1, settings.sensitivity.rounded())) }
 
-    /// Windows pixels for a straight move of `magnitude` counts, for charts.
+    /// Windows pixels for a straight move of `magnitude` counts in one report.
     public func windowsPixels(magnitude: Double, dpi: Int) -> Double {
         guard magnitude > 0, magnitude.isFinite else { return 0 }
         let curve = Curve(speed: speed, dpi: dpi)
@@ -113,47 +103,25 @@ public struct PointerBallistics: Sendable {
         return windowsPixels(magnitude: magnitude, dpi: windowsDPI(displayPixelsPerPoint: displayPixelsPerPoint)) / ppp
     }
 
-    /// Windows pixels for one report, exactly as Windows computes them.
-    public mutating func windowsStep(dx: Int64, dy: Int64, dpi: Int) -> (x: Int64, y: Int64) {
-        guard dx != 0 || dy != 0 else { return (0, 0) }
-        if curve?.dpi != dpi || curve?.speed != speed { curve = Curve(speed: speed, dpi: dpi) }
-        guard let curve else { return (0, 0) }
-        let x = min(max(dx, -Self.countLimit), Self.countLimit) * Self.one
-        let y = min(max(dy, -Self.countLimit), Self.countLimit) * Self.one
-        let distance = max(abs(x), abs(y)) + (min(abs(x), abs(y)) >> 1)
-        let segment = curve.segment(distance)
-        var gain = curve.gain(segment, distance)
-        if previousSegment < segment { gain = (gain + curve.gain(previousSegment, distance)) >> 1 }
-        previousSegment = segment
-        let totalX = ((x * gain) >> 16) + pixelRemainder.x
-        let totalY = ((y * gain) >> 16) + pixelRemainder.y
-        pixelRemainder = (totalX % Self.one, totalY % Self.one)
-        return (totalX / Self.one, totalY / Self.one)
-    }
-
-    /// Whole points to move for one report: Windows pixels, then points with a signed remainder per
-    /// axis, truncated toward zero.
-    public mutating func transform(dx: Double, dy: Double, displayPixelsPerPoint: Double) -> (x: Int64, y: Int64) {
+    /// The curve's knots after the origin: counts per report to macOS points per report.
+    public func knots(displayPixelsPerPoint: Double) -> [(counts: Double, points: Double)] {
         let ppp = pixelsPerPoint(displayPixelsPerPoint)
-        guard dx.isFinite, dy.isFinite, ppp > 0, ppp.isFinite else { return (0, 0) }
-        let pixels = windowsStep(dx: Int64(dx.rounded()), dy: Int64(dy.rounded()), dpi: windowsDPI(displayPixelsPerPoint: displayPixelsPerPoint))
-        let x = Double(pixels.x) / ppp + pointRemainder.x
-        let y = Double(pixels.y) / ppp + pointRemainder.y
-        let whole = (x: x.rounded(.towardZero), y: y.rounded(.towardZero))
-        pointRemainder = (x - whole.x, y - whole.y)
-        return (Int64(whole.x), Int64(whole.y))
+        guard ppp > 0, ppp.isFinite else { return [] }
+        let curve = Curve(speed: speed, dpi: windowsDPI(displayPixelsPerPoint: displayPixelsPerPoint))
+        return (1..<curve.x.count).map { (Double(curve.x[$0]) / Double(Self.one), Double(curve.y[$0]) / Double(Self.one) / ppp) }
     }
 
-    public mutating func reset() {
-        previousSegment = 0
-        pixelRemainder = (0, 0)
-        pointRemainder = (0, 0)
+    /// The curve as a macOS HID pointer acceleration table (HIDPointerAccelerationTable) for a mouse
+    /// of `resolution` counts per inch, with HIDMouseAcceleration at `acceleration`.
+    public func accelerationTable(displayPixelsPerPoint: Double, resolution: Double, acceleration: Double) -> Data {
+        AccelerationTable.encode(knots(displayPixelsPerPoint: displayPixelsPerPoint), resolution: resolution, acceleration: acceleration)
     }
 
     struct Curve: Sendable {
         let speed: Int64
         let dpi: Int
         var x = [Int64](repeating: 0, count: 5)
+        var y = [Int64](repeating: 0, count: 5)
         var slopes = [Int64](repeating: 0, count: 4)
         var intercepts = [Int64](repeating: 0, count: 4)
 
@@ -162,7 +130,7 @@ public struct PointerBallistics: Sendable {
             self.dpi = dpi
             let dpiFactor = (Int64(dpi) << 16) / 120
             let speedFactor = (speed << 16) / 10
-            let y = PointerBallistics.knotsY.map { (((dpiFactor * $0) >> 16) * speedFactor) >> 16 }
+            y = PointerBallistics.knotsY.map { (((dpiFactor * $0) >> 16) * speedFactor) >> 16 }
             x = PointerBallistics.knotsX.map { ($0 * 0x38000) >> 16 }
             for i in 0..<4 {
                 let run = x[i + 1] - x[i]
@@ -172,10 +140,32 @@ public struct PointerBallistics: Sendable {
         }
 
         func segment(_ distance: Int64) -> Int { (0..<3).first { distance <= x[$0 + 1] } ?? 3 }
+    }
+}
 
-        func gain(_ segment: Int, _ distance: Int64) -> Int64 {
-            slopes[segment] + (distance == 0 ? 0 : (intercepts[segment] << 16) / distance)
+/// The table format IOHIDPointerScrollFilter reads (IOHIDFamily, IOHIDAccelerationTable.hpp), big
+/// endian: scale, "@200", entry count, then per entry its acceleration, point count and IOFixed points.
+/// macOS scales a point's x by resolution / 67 and its y by 96 / 67, then interpolates linearly from
+/// the origin and extends the last segment, as Windows does.
+public enum AccelerationTable {
+    public static let frameRate = 67.0
+    public static let cursorScale = 96.0 / 67.0
+    static let signature: [UInt8] = Array("@200".utf8)
+
+    public static func encode(_ knots: [(counts: Double, points: Double)], resolution: Double, acceleration: Double) -> Data {
+        var data = Data()
+        func fixed(_ value: Double) -> Int32 { Int32(clamping: Int64((value * 65536).rounded())) }
+        func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) } }
+        append(fixed(0.5))
+        data.append(contentsOf: signature)
+        append(UInt16(1))
+        append(fixed(acceleration))
+        append(UInt16(knots.count))
+        for knot in knots {
+            append(fixed(knot.counts * frameRate / resolution))
+            append(fixed(knot.points / cursorScale))
         }
+        return data
     }
 }
 

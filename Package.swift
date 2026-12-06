@@ -30,9 +30,9 @@ let package = Package(
         ),
         .executableTarget(
             name: "StraitFeelE2E",
-            dependencies: ["StraitCore", "VirtualDisplay"],
+            dependencies: ["StraitCore", "CShims"],
             path: "Sources/strait-feel-e2e",
-            linkerSettings: [.linkedFramework("ApplicationServices")]
+            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("ApplicationServices")]
         ),
     ],
     swiftLanguageModes: [.v5]

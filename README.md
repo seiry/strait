@@ -43,23 +43,31 @@ An independent, from-scratch reimplementation of the ideas in
 The Windows Feel tab, with a menu bar toggle for each half, makes a wheel mouse feel the way it does on
 Windows. Both halves are off until you turn them on.
 
-- **Pointer**: Windows 11's "Enhance pointer precision" state machine as audited in `win32kbase.sys`
-  by [windows-pointer-linux](https://github.com/junaga/windows-pointer-linux): the default
+- **Pointer**: the "Enhance pointer precision" curve of Windows 11 as audited in `win32kbase.sys` by
+  [windows-pointer-linux](https://github.com/junaga/windows-pointer-linux): the default
   `SmoothMouseXCurve` / `SmoothMouseYCurve` knots in Q16 fixed point, scaled by pointer speed / 10 and
-  display DPI / 120 (DPI kept within 96 to 480). Per report the vector length is approximated as
-  `max(|x|, |y|) + min(|x|, |y|) / 2`, a step up to a higher curve segment averages the two segments'
-  gains for that one report, and signed Q16 remainders carry on each axis. The state is shared by
-  every mouse, as in Windows. The resulting Windows pixels become macOS points with their own
-  remainder; the cursor lands on whole points, since macOS rounds a warp down to one. The speed slider
-  takes the `MouseSensitivity` registry value (1 to 20; slider notch n of 11 is 2(n−1), default 10).
+  display DPI / 120 (DPI kept within 96 to 480). The speed slider takes the `MouseSensitivity`
+  registry value (1 to 20; slider notch n of 11 is 2(n−1), default 10).
+- **Applied by macOS itself**: Strait writes the knots into the chosen mice's HID services as a
+  pointer acceleration table (`HIDPointerAccelerationTable`, table algorithm, linear scaling off,
+  `HIDMouseAcceleration` 1.0). macOS's own HID filter then curves every report on the path the native
+  pointer takes: no event tap and no cursor warps. Its table is piecewise linear from the origin and
+  extends the last segment, as Windows does, so per report straight moves match Windows exactly
+  (measured to within 0.004 points per report). Three small differences remain: macOS measures a
+  diagonal report with `hypot`, not `max + min / 2` (about 6 % at 45°); it does not average two
+  segments on the report that steps up a segment; and it keeps fractional points instead of whole
+  pixels with a remainder.
+- **Karabiner**: when Karabiner-Elements modifies a chosen mouse, it grabs the mouse and replays its
+  motion through its own virtual pointer, so the table also goes on "Karabiner DriverKit
+  VirtualHIDPointing" and applies to every mouse Karabiner modifies.
+- **Upkeep**: every half second Strait checks the tables and puts them back when macOS resets a
+  device (System Settings, wake, a replugged mouse, a restarted Karabiner). Turning the feature off
+  or quitting restores linear scaling and the tracking speed from System Settings. A table cannot be
+  removed from a device, only replaced, so with "Pointer acceleration" on in System Settings the
+  Windows curve stays until the mouse reconnects. Trackpads are never curved.
 - **Display scaling**: "Same size as macOS" models Windows at the same UI size as macOS, so the pointer
   covers the same points on every display; a fixed Windows scaling (100 to 200 %) moves physical pixels
-  instead, using each display's own pixels per point.
-- **Raw counts**: for the chosen mice Strait sets the HID service's `HIDMouseAcceleration` to 1.0 and
-  restores the System Settings tracking speed when the feature is turned off or the app quits. Turn
-  off "Pointer acceleration" in System Settings > Mouse > Advanced. Trackpads are never curved.
-- **One owner**: the curve and the crossing engine run in the same HID event tap, which warps the
-  cursor once per report, so a crossing never sees a curved delta polluted by its own warp.
+  instead, using the pixels per point of the display under the pointer.
 - **Scroll wheel**: Windows has no wheel acceleration; each notch scrolls a fixed number of lines (3 by
   default). Chrome on Windows scrolls 100/3 px per line, Chrome and Safari on macOS 40 points per line
   of `FixedPtDeltaAxis1`, so 3 Windows lines become 2.5 Mac lines: 100 points. Notched wheel events
@@ -131,14 +139,16 @@ STRAIT_E2E_ONLY=corner-within,corner-beyond ./build/strait-e2e build/e2e-one.jso
 The scenarios assume two displays side by side; with a single display both suites add a virtual
 1920×1080 display beside it (private `CGVirtualDisplay`) and remove it on exit.
 
-`build/strait-feel-e2e` checks the Windows feel the same way against an independent copy of the curves:
-pointer travel at several speeds, remainders, the device filter, crossings with the curve on (a slow
-cross, a flick, holding against a wall, sliding along a held edge, a trackpad move then a mouse move)
-and the wheel line counts apps receive. It waits for 2 s without real mouse motion, re-runs a case
-when real motion slips in, and restores the config and pointer on exit.
+`build/strait-feel-e2e` checks the Windows feel where macOS applies it. It reads every HID service's
+accelerator with `hidutil dump services` and compares the table segments against an independent copy
+of the Windows knots: on the chosen mouse, on Karabiner's virtual pointer when Karabiner grabs it,
+after a settings change, and after the device is reset behind Strait's back. It also checks that
+Strait has no HID-level tap on pointer motion, that other devices keep their accelerator, that
+turning the feature off restores the System Settings speed, and the wheel line counts apps receive.
+It moves no pointer, waits for 2 s without real mouse motion and restores the config on exit.
 
 Creating a file named `trace` in the config folder makes the app write its last 300 routing decisions
-to `trace.json`, and the Windows feel pointer its last 600 reports to `feel-trace.json`.
+to `trace.json`.
 
 ## Acknowledgements
 

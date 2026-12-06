@@ -19,23 +19,24 @@ bool strait_hid_post_move(int32_t dx, int32_t dy);
 /// Presses or releases Control at the HID level, as a keyboard would.
 bool strait_hid_set_control(bool down);
 
-/// Registry ID of the HID service that sent the event, 0 for synthetic events (private API).
-uint64_t strait_event_sender(CGEventRef event);
-
-/// Product name of the HID service with this registry ID.
-bool strait_service_product(uint64_t registry_id, char *out, size_t length);
-
 typedef struct {
     uint64_t registry_id;
     char product[128];
     double scale;
+    int32_t vendor_id;
+    int32_t product_id;
+    /// HIDPointerResolution in counts per inch, NAN when the service reports none.
+    double resolution;
 } strait_pointing_service;
 
 /// Mice and pointers (Generic Desktop usage) that take a pointer scale, up to `capacity`.
 int strait_pointing_services(strait_pointing_service *out, int capacity);
 
-/// Sets HIDMouseAcceleration (pointer scale, 1.0 = one point per count when linear) on one service.
-bool strait_set_service_scale(uint64_t registry_id, double scale);
+/// A property of the HID service with this registry ID, retained, or NULL.
+CFTypeRef strait_service_copy_property(uint64_t registry_id, CFStringRef key) CF_RETURNS_RETAINED;
+
+/// Sets a property on the HID service with this registry ID.
+bool strait_service_set_property(uint64_t registry_id, CFStringRef key, CFTypeRef value);
 
 /// Whether pointer acceleration is off (System Settings > Mouse > Advanced).
 bool strait_linear_pointer(void);

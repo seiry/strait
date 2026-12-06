@@ -83,13 +83,13 @@
 /* Windows Feel: menu */
 "Windows Pointer Acceleration" = "Windows 指针加速";
 "Windows Scroll Wheel" = "Windows 滚轮";
-"Could not set %@ to raw counts" = "无法把 %@ 设为原始计数";
-"Turn off pointer acceleration in System Settings > Mouse > Advanced" = "请在「系统设置 > 鼠标 > 高级」里关闭指针加速";
+"Could not put the Windows curve on %@" = "无法把 Windows 曲线装到 %@ 上";
 
 /* Windows Feel: tab */
 "Windows Feel" = "Windows 手感";
 "Pointer" = "指针";
-"The Enhance pointer precision curve of Windows 8 to 11, applied to the raw counts of the mice you pick, before crossing between displays." = "Windows 8 到 11 的「提高指针精确度」曲线，作用在你选中的鼠标的原始计数上，先算曲线再跨屏。";
+"The Enhance pointer precision curve of Windows 8 to 11, written into the acceleration table macOS applies to the mice you pick: no event tap, no cursor warps." = "Windows 8 到 11 的「提高指针精确度」曲线，写进 macOS 给你选中的鼠标使用的加速表里：不拦截事件，也不强制挪动光标。";
+"Karabiner replays this mouse through its virtual pointer, so the curve goes there too and moves every mouse Karabiner modifies." = "Karabiner 会通过它的虚拟指针重放这只鼠标的移动，所以曲线也会装到虚拟指针上，对 Karabiner 接管的所有鼠标生效。";
 "Windows pointer acceleration" = "Windows 指针加速";
 "Windows pointer speed" = "Windows 指针速度";
 "%lld: notch %lld of 11 on the Windows slider" = "%1$lld：Windows 滑块 11 格中的第 %2$lld 格";

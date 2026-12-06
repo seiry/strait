@@ -9,11 +9,32 @@ final class EditorModel: ObservableObject {
     @Published var selection: String?
     @Published var message = ""
     let controller: Controller
+    /// The running config the draft was last in step with.
+    private var base: StraitConfig
+    private var observer: NSObjectProtocol?
 
     init(controller: Controller) {
         self.controller = controller
         draft = controller.config
+        base = controller.config
         selection = controller.config.displays.first?.id
+        observer = NotificationCenter.default.addObserver(forName: Controller.configChanged, object: controller, queue: .main) { [weak self] _ in
+            self?.follow()
+        }
+    }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    /// Takes in changes made outside this window (menu, config file) without losing unsaved edits.
+    private func follow() {
+        let current = controller.config
+        guard current != base else { return }
+        let message = self.message
+        draft = ConfigMerge.rebase(draft: draft, base: base, current: current)
+        self.message = message
+        base = current
     }
 
     var isDirty: Bool {
@@ -59,11 +80,13 @@ final class EditorModel: ObservableObject {
         next.enabled = controller.config.enabled
         controller.update(next)
         draft = controller.config
+        base = controller.config
         message = String(localized: "Saved.")
     }
 
     func revert() {
         draft = controller.config
+        base = controller.config
         message = String(localized: "Reverted to the running layout.")
     }
 

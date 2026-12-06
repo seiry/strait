@@ -107,7 +107,7 @@ final class EventTap {
             return Unmanaged.passUnretained(event)
         }
         let mark = event.getIntegerValueField(.eventSourceUserData)
-        if mark == Self.ownEvent || mark == PointerFeelTap.curvedMark {
+        if mark == Self.ownEvent {
             return Unmanaged.passUnretained(event)
         }
         lock.lock()
