@@ -1,0 +1,46 @@
+/* Menu bar */
+"Enabled" = "启用";
+"Edit Layout…" = "编辑布局…";
+"Match System Arrangement to Layout" = "按布局调整系统排列";
+"Open Config Folder" = "打开配置文件夹";
+"Grant Accessibility Access…" = "授予辅助功能权限…";
+"Launch at Login" = "登录时打开";
+"Quit Strait" = "退出 Strait";
+"Needs Accessibility access" = "需要辅助功能权限";
+"Disabled" = "已停用";
+"Event tap not running" = "事件监听未运行";
+"One display: nothing to cross" = "只有一台显示器，无需跨屏";
+"Active · %lld displays · %lld crossings" = "运行中 · %lld 台显示器 · 已跨屏 %lld 次";
+"macOS refused the new arrangement." = "macOS 拒绝了新的排列。";
+"Display %@" = "显示器 %@";
+
+/* Layout editor */
+"Strait Layout" = "Strait 布局";
+"not connected" = "未连接";
+"Width (mm)" = "宽度（mm）";
+"Height (mm)" = "高度（mm）";
+"EDID reports %.1f × %.1f mm" = "EDID 报告 %.1f × %.1f mm";
+"X (mm)" = "X（mm）";
+"Y (mm)" = "Y（mm）";
+"Bezel (mm)" = "边框（mm）";
+"Top" = "上";
+"Right" = "右";
+"Bottom" = "下";
+"Left" = "左";
+"Viewing distance" = "观看距离";
+"Distance (mm, 0 = real size)" = "距离（mm，0 不缩放）";
+"Forget This Display" = "忘记这台显示器";
+"Behaviour" = "行为";
+"Corner crossing (mm, 0 = off)" = "角落容差（mm，0 关闭）";
+"Border resistance (points, 0 = off)" = "边界阻力（点，0 关闭）";
+"Loop left and right" = "左右循环";
+"Loop top and bottom" = "上下循环";
+"Reference distance (mm)" = "参考距离（mm）";
+"Hold Control to pass a resisting border. Edges with no display physically beside them always block." = "按住 Control 可直接穿过有阻力的边界。物理上旁边没有显示器的边始终挡住光标。";
+"Revert" = "还原";
+"Save" = "保存";
+"Save & Arrange" = "保存并调整排列";
+"Saved." = "已保存。";
+"Reverted to the running layout." = "已还原为当前运行的布局。";
+"Saved; system arrangement now matches." = "已保存，系统排列已同步。";
+"Saved, but macOS refused the arrangement." = "已保存，但 macOS 拒绝了新的排列。";

@@ -12,8 +12,9 @@ bin="$(swift build -c release --show-bin-path)"
 
 staging="$root/build/Strait.app.next"
 rm -rf "$staging"
-mkdir -p "$staging/Contents/MacOS"
+mkdir -p "$staging/Contents/MacOS" "$staging/Contents/Resources"
 cp Resources/Info.plist "$staging/Contents/Info.plist"
+cp -R Resources/*.lproj "$staging/Contents/Resources/"
 cp "$bin/Strait" "$staging/Contents/MacOS/Strait"
 cp "$bin/strait-e2e" "$root/build/strait-e2e"
 

@@ -45,17 +45,18 @@ final class EditorModel: ObservableObject {
     func save() {
         controller.update(draft)
         draft = controller.config
-        message = "Saved."
+        message = String(localized: "Saved.")
     }
 
     func revert() {
         draft = controller.config
-        message = "Reverted to the running layout."
+        message = String(localized: "Reverted to the running layout.")
     }
 
     func saveAndArrange() {
         save()
-        message = controller.applyArrangement() ? "Saved; system arrangement now matches." : "Saved, but macOS refused the arrangement."
+        message = controller.applyArrangement() ? String(localized: "Saved; system arrangement now matches.")
+            : String(localized: "Saved, but macOS refused the arrangement.")
     }
 
     func removeSelected() {
@@ -104,7 +105,7 @@ struct EditorView: View {
                 .frame(minWidth: 520, minHeight: 420)
             Divider()
             Inspector(model: model)
-                .frame(width: 330)
+                .frame(width: 360)
         }
     }
 }
@@ -192,7 +193,7 @@ private struct Inspector: View {
                         number("Width (mm)", model.binding(\.width, fallback: 0))
                         number("Height (mm)", model.binding(\.height, fallback: 0))
                         if let size = model.reported(layout), size.width > 0 {
-                            Text(String(format: "EDID reports %.1f × %.1f mm", size.width, size.height))
+                            Text(String(format: String(localized: "EDID reports %.1f × %.1f mm"), size.width, size.height))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         number("X (mm)", model.binding(\.x, fallback: 0))
@@ -238,7 +239,7 @@ private struct Inspector: View {
         }
     }
 
-    private func number(_ label: String, _ value: Binding<Double>) -> some View {
+    private func number(_ label: LocalizedStringKey, _ value: Binding<Double>) -> some View {
         TextField(label, value: value, format: .number.precision(.fractionLength(0...1)))
     }
 }

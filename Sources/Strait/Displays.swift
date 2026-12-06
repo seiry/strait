@@ -16,7 +16,7 @@ enum Displays {
             .sorted { ($0 == main ? 0 : 1, $0) < ($1 == main ? 0 : 1, $1) }
             .map { id in
                 ConnectedDisplay(
-                    id: id, uuid: uuid(of: id), name: names[id] ?? "Display \(id)",
+                    id: id, uuid: uuid(of: id), name: names[id] ?? String(localized: "Display \(String(id))"),
                     frame: CGDisplayBounds(id), reportedSize: CGDisplayScreenSize(id))
             }
     }

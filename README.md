@@ -47,6 +47,16 @@ and the app reloads it when it changes. `status.json` beside it reports what the
 Displays are matched by UUID; a new display is placed next to its system neighbour with a size
 estimated from its resolution until you edit it.
 
+## Languages
+
+The interface ships in Simplified Chinese (`Resources/zh-Hans.lproj`), which is also the development
+region; the keys in code are English. To add a language, add `Resources/<lang>.lproj/Localizable.strings`
+with the same keys. List the keys the code uses with:
+
+```sh
+swift build --product Strait -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc /tmp/strait-strings
+```
+
 ## End-to-end tests
 
 `build/strait-e2e` drives the real pointer through the running app (needs Accessibility for the
