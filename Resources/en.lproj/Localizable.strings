@@ -34,7 +34,6 @@
 "Crossing" = "Crossing";
 "Select a display on the left." = "Select a display on the left.";
 "Off" = "Off";
-"points" = "points";
 
 "Size" = "Size";
 "Width" = "Width";
@@ -60,9 +59,12 @@
 "Turn on when this display is further from your eyes than the others. It shrinks in the layout by reference distance ÷ viewing distance, so crossing follows the size you see." = "Turn on when this display is further from your eyes than the others. It shrinks in the layout by reference distance ÷ viewing distance, so crossing follows the size you see.";
 
 "Border resistance" = "Border resistance";
-"Push needed" = "Push needed";
-"At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause longer than the reset time starts the count again; raise it if you push in short strokes. Hold Control to cross at once. 100 to 200 points suits most people." = "At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause longer than the reset time starts the count again; raise it if you push in short strokes. Hold Control to cross at once. 100 to 200 points suits most people.";
-"Reset after a pause of" = "Reset after a pause of";
+"Speed to cross" = "Speed to cross";
+"At a border shared with another display the pointer stops unless it is moving at least this fast toward it, measured on the panel itself. Approach slowly to stay on this display and reach things at its edge; flick or speed up to cross. Hold Control to cross at once. 150 to 300 mm/s suits most people." = "At a border shared with another display the pointer stops unless it is moving at least this fast toward it, measured on the panel itself. Approach slowly to stay on this display and reach things at its edge; flick or speed up to cross. Hold Control to cross at once. 150 to 300 mm/s suits most people.";
+"mm/s" = "mm/s";
+"Crossing back" = "Crossing back";
+"After a crossing the pointer cannot cross straight back for this long, so small moves at the border do not flip it between displays." = "After a crossing the pointer cannot cross straight back for this long, so small moves at the border do not flip it between displays.";
+"Wait before crossing back" = "Wait before crossing back";
 "s" = "s";
 
 "Corner crossing" = "Corner crossing";

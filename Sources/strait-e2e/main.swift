@@ -221,7 +221,8 @@ if (try? pair(base)) == nil {
 }
 base.enabled = true
 base.cornerCrossing = 0
-base.resistance = 0
+base.crossingSpeed = 0
+base.crossBackDelay = 0
 base.loopHorizontal = false
 base.loopVertical = false
 
@@ -365,46 +366,95 @@ func cornerScenario(_ name: String, crossing: Double, expectCross: Bool) {
 cornerScenario("corner-within", crossing: 25, expectCross: true)
 cornerScenario("corner-beyond", crossing: 8, expectCross: false)
 
-func resistanceScenario(_ name: String, catches: [String], pushPoints: Double, control: Bool, expectCross: Bool) {
+/// Counts per 125 Hz report that move the pointer at `mmPerSecond` across the right display.
+func countsPerReport(_ p: Pair, mmPerSecond: Double) -> Int32 {
+    let mmPerPoint = p.right.panel.width / p.right.frame.width
+    return Int32(max(1, (mmPerSecond / (gain * mmPerPoint * 125)).rounded()))
+}
+
+let crossingSpeed = 200.0
+
+func speedScenario(_ name: String, catches: [String], mmPerSecond: Double, control: Bool, expectCross: Bool) {
     var config = base
-    config.resistance = 150
+    config.crossingSpeed = crossingSpeed
     run(name, catches: catches, config: config) { p in
         guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
         let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
-        let start = CGPoint(x: p.right.frame.minX + 20, y: y)
+        let start = CGPoint(x: p.right.frame.minX + 60, y: y)
         place(start)
-        let end = push(dx: -5, dy: 0, count: counts(20 + pushPoints) / 5, control: control)
+        let step = countsPerReport(p, mmPerSecond: mmPerSecond)
+        let end = push(dx: -step, dy: 0, count: counts(60 + 250) / Int(step) + 1, control: control)
         let crossed = p.left.containsPoint(end)
         let ok = expectCross ? crossed : (!crossed && end.x <= p.right.frame.minX + 3)
-        return (ok, String(format: "pushed ~%.0f points (resistance 150)%@: end (%.1f, %.1f)", pushPoints, control ? " with Control" : "", end.x, end.y), start, end)
+        return (ok, String(format: "%d counts per report (~%.0f mm/s, needs %.0f)%@: end (%.1f, %.1f)",
+                           step, mmPerSecond, crossingSpeed, control ? " with Control" : "", end.x, end.y), start, end)
     }
 }
-resistanceScenario("resistance-holds", catches: ["F11"], pushPoints: 80, control: false, expectCross: false)
-resistanceScenario("resistance-releases", catches: ["F11"], pushPoints: 320, control: false, expectCross: true)
-resistanceScenario("resistance-ctrl-forces", catches: ["F12"], pushPoints: 60, control: true, expectCross: true)
+speedScenario("speed-slow-holds", catches: ["F11"], mmPerSecond: 60, control: false, expectCross: false)
+speedScenario("speed-fast-crosses", catches: ["F11"], mmPerSecond: 700, control: false, expectCross: true)
+speedScenario("speed-ctrl-forces", catches: ["F12"], mmPerSecond: 60, control: true, expectCross: true)
 
-/// Two pushes of 100 points against resistance 150 with a pause between them: the pointer crosses
-/// only when the pause is shorter than the reset time, so the first push still counts.
-func pauseScenario(_ name: String, reset: Double, pause: Double, expectCross: Bool) {
+var speedConfig = base
+speedConfig.crossingSpeed = crossingSpeed
+run("speed-stale-flick-holds", catches: ["F20"], config: speedConfig) { p in
+    guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+    let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
+    let start = CGPoint(x: p.right.frame.minX + 320, y: y)
+    place(start)
+    let fast = countsPerReport(p, mmPerSecond: 700)
+    let flicked = push(dx: -fast, dy: 0, count: counts(150) / Int(fast))
+    guard flicked.x > p.right.frame.minX + 60 else { return (false, "the flick reached the edge; nothing tested", start, flicked) }
+    sleep(0.2)
+    let slow = countsPerReport(p, mmPerSecond: 60)
+    let end = push(dx: -slow, dy: 0, count: counts(flicked.x - p.right.frame.minX + 150) / Int(slow) + 1)
+    let ok = !p.left.containsPoint(end) && end.x <= p.right.frame.minX + 3
+    return (ok, String(format: "flick to x %.0f, pause 0.2 s, slow push: end (%.1f, %.1f)", flicked.x, end.x, end.y), start, end)
+}
+
+/// Crosses left by a few points, waits, then nudges back right by a few points.
+func crossBackScenario(_ name: String, wait: Double, expectBack: Bool) {
     var config = base
-    config.resistance = 150
-    config.resistanceReset = reset
-    run(name, catches: ["F20"], config: config) { p in
+    config.crossBackDelay = 0.5
+    run(name, catches: ["F21"], config: config) { p in
         guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
         let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
-        let start = CGPoint(x: p.right.frame.minX + 20, y: y)
+        let start = CGPoint(x: p.right.frame.minX + 8, y: y)
         place(start)
-        let first = push(dx: -5, dy: 0, count: counts(120) / 5)
-        guard !p.left.containsPoint(first) else { return (false, "crossed during the first push", start, first) }
-        sleep(pause)
-        let end = push(dx: -5, dy: 0, count: counts(100) / 5)
-        let crossed = p.left.containsPoint(end)
-        let ok = expectCross ? crossed : (!crossed && end.x <= p.right.frame.minX + 3)
-        return (ok, String(format: "reset %.2f s, pause %.2f s + 0.15 s settle: end (%.1f, %.1f)", reset, pause, end.x, end.y), start, end)
+        let over = push(dx: -2, dy: 0, count: counts(14) / 2 + 1)
+        guard p.left.containsPoint(over) else { return (false, String(format: "did not cross: (%.1f, %.1f)", over.x, over.y), start, over) }
+        sleep(wait)
+        let end = push(dx: 2, dy: 0, count: counts(p.left.frame.maxX - over.x + 12) / 2 + 1)
+        let back = p.right.containsPoint(end)
+        return (back == expectBack, String(format: "crossed to x %.1f, waited %.2f s + 0.15 s settle, nudged back: end (%.1f, %.1f), delay 0.5 s",
+                                           over.x, wait, end.x, end.y), start, end)
     }
 }
-pauseScenario("resistance-pause-keeps", reset: 2.0, pause: 0.65, expectCross: true)
-pauseScenario("resistance-pause-resets", reset: 0.3, pause: 0.3, expectCross: false)
+crossBackScenario("cross-back-debounced", wait: 0, expectBack: false)
+crossBackScenario("cross-back-after-delay", wait: 0.6, expectBack: true)
+
+var holding = base
+holding.crossingSpeed = 600
+run("hold-steady", catches: ["F22"], config: holding) { p in
+    guard let overlap = overlapMM(p) else { throw skip("no physical overlap") }
+    let y = pointsY((overlap.lowerBound + overlap.upperBound) / 2, on: p.right)
+    let start = CGPoint(x: p.right.frame.minX + 10, y: y)
+    place(start)
+    let step = countsPerReport(p, mmPerSecond: 60)
+    _ = push(dx: -step, dy: 0, count: counts(30) / Int(step) + 1)
+    var xs: [Double] = []
+    for _ in 0..<60 {
+        _ = strait_hid_post_move(-step, 0)
+        sleep(0.008)
+        xs.append(pointer().x)
+    }
+    sleep(0.15)
+    let end = pointer()
+    let held = xs.sorted()[xs.count / 2]
+    let steady = xs.filter { abs($0 - held) <= 0.5 }.count
+    let ok = p.right.containsPoint(end) && Double(steady) >= 0.9 * Double(xs.count)
+    return (ok, String(format: "%d of %d samples within 0.5 pt of x %.2f; spread %.2f to %.2f", steady, xs.count, held, xs.min() ?? 0, xs.max() ?? 0),
+            start, end)
+}
 
 var looping = base
 looping.loopHorizontal = true

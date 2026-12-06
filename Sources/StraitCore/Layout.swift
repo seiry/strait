@@ -73,10 +73,10 @@ public struct StraitConfig: Codable, Equatable, Sendable {
     public var cornerCrossing: Double
     public var loopHorizontal: Bool
     public var loopVertical: Bool
-    /// Points of push a border absorbs before letting the pointer through. 0 is off.
-    public var resistance: Double
-    /// Seconds without a push after which a resisting border forgets the push so far.
-    public var resistanceReset: Double
+    /// Physical speed, in mm/s toward a border, the pointer needs to cross it. 0 is off.
+    public var crossingSpeed: Double
+    /// Seconds after a crossing during which the pointer cannot cross straight back. 0 is off.
+    public var crossBackDelay: Double
     /// Viewing distance, in mm, at which a display keeps its real size.
     public var referenceDistance: Double
     public var displays: [DisplayLayout]
@@ -84,7 +84,7 @@ public struct StraitConfig: Codable, Equatable, Sendable {
 
     public init(
         enabled: Bool = true, cornerCrossing: Double = 0, loopHorizontal: Bool = false,
-        loopVertical: Bool = false, resistance: Double = 0, resistanceReset: Double = 0.6,
+        loopVertical: Bool = false, crossingSpeed: Double = 0, crossBackDelay: Double = 0.25,
         referenceDistance: Double = 600, displays: [DisplayLayout] = [],
         windowsFeel: WindowsFeelConfig = WindowsFeelConfig()
     ) {
@@ -92,8 +92,8 @@ public struct StraitConfig: Codable, Equatable, Sendable {
         self.cornerCrossing = cornerCrossing
         self.loopHorizontal = loopHorizontal
         self.loopVertical = loopVertical
-        self.resistance = resistance
-        self.resistanceReset = resistanceReset
+        self.crossingSpeed = crossingSpeed
+        self.crossBackDelay = crossBackDelay
         self.referenceDistance = referenceDistance
         self.displays = displays
         self.windowsFeel = windowsFeel
@@ -106,13 +106,21 @@ public struct StraitConfig: Codable, Equatable, Sendable {
         cornerCrossing = try c.decodeIfPresent(Double.self, forKey: .cornerCrossing) ?? defaults.cornerCrossing
         loopHorizontal = try c.decodeIfPresent(Bool.self, forKey: .loopHorizontal) ?? defaults.loopHorizontal
         loopVertical = try c.decodeIfPresent(Bool.self, forKey: .loopVertical) ?? defaults.loopVertical
-        resistance = try c.decodeIfPresent(Double.self, forKey: .resistance) ?? defaults.resistance
-        resistanceReset = try c.decodeIfPresent(Double.self, forKey: .resistanceReset) ?? defaults.resistanceReset
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+        let pushNeeded = try legacy.decodeIfPresent(Double.self, forKey: .resistance) ?? 0
+        crossingSpeed = try c.decodeIfPresent(Double.self, forKey: .crossingSpeed)
+            ?? (pushNeeded > 0 ? Self.suggestedCrossingSpeed : defaults.crossingSpeed)
+        crossBackDelay = try c.decodeIfPresent(Double.self, forKey: .crossBackDelay) ?? defaults.crossBackDelay
         referenceDistance =
             try c.decodeIfPresent(Double.self, forKey: .referenceDistance) ?? defaults.referenceDistance
         displays = try c.decodeIfPresent([DisplayLayout].self, forKey: .displays) ?? []
         windowsFeel = try c.decodeIfPresent(WindowsFeelConfig.self, forKey: .windowsFeel) ?? defaults.windowsFeel
     }
+
+    /// Where a config that still asks for a push distance (before speed-based resistance) starts.
+    public static let suggestedCrossingSpeed = 200.0
+
+    private enum LegacyKeys: String, CodingKey { case resistance }
 
     /// The layout entry for a connected display: by UUID first, then by a name only one display uses.
     public func layout(uuid: String, name: String, nameIsUnique: Bool) -> DisplayLayout? {

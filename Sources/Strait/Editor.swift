@@ -526,13 +526,15 @@ private struct CrossingPage: View {
 
     var body: some View {
         Card("Border resistance", symbol: "hand.raised",
-             footer: Text("At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause longer than the reset time starts the count again; raise it if you push in short strokes. Hold Control to cross at once. 100 to 200 points suits most people.")) {
-            SliderRow("Push needed", value: $model.draft.resistance, range: 0...400, step: 10,
-                      unit: String(localized: "points"), zeroIsOff: true)
-            Divider()
-            SliderRow("Reset after a pause of", value: $model.draft.resistanceReset, range: 0.2...2, step: 0.1,
-                      unit: String(localized: "s"))
-                .disabled(model.draft.resistance == 0)
+             footer: Text("At a border shared with another display the pointer stops unless it is moving at least this fast toward it, measured on the panel itself. Approach slowly to stay on this display and reach things at its edge; flick or speed up to cross. Hold Control to cross at once. 150 to 300 mm/s suits most people.")) {
+            SliderRow("Speed to cross", value: $model.draft.crossingSpeed, range: 0...600, step: 10,
+                      unit: String(localized: "mm/s"), zeroIsOff: true)
+        }
+
+        Card("Crossing back", symbol: "arrow.left.arrow.right",
+             footer: Text("After a crossing the pointer cannot cross straight back for this long, so small moves at the border do not flip it between displays.")) {
+            SliderRow("Wait before crossing back", value: $model.draft.crossBackDelay, range: 0...1, step: 0.05,
+                      unit: String(localized: "s"), zeroIsOff: true)
         }
 
         Card("Corner crossing", symbol: "arrow.turn.down.right",

@@ -5,6 +5,25 @@ public enum Side: Sendable {
     case left, right, top, bottom
 
     var isHorizontal: Bool { self == .left || self == .right }
+
+    var opposite: Side {
+        switch self {
+        case .left: .right
+        case .right: .left
+        case .top: .bottom
+        case .bottom: .top
+        }
+    }
+
+    /// The component of a motion that points out through this side.
+    func outward(_ v: CGVector) -> Double {
+        switch self {
+        case .left: -v.dx
+        case .right: v.dx
+        case .top: -v.dy
+        case .bottom: v.dy
+        }
+    }
 }
 
 public enum Route: Equatable, Sendable {
@@ -20,25 +39,26 @@ public struct EngineOptions: Equatable, Sendable {
     public var cornerCrossing: Double
     public var loopHorizontal: Bool
     public var loopVertical: Bool
-    public var resistance: Double
-    public var resistanceReset: TimeInterval
+    /// mm/s toward a border needed to cross it; 0 lets any push through.
+    public var crossingSpeed: Double
+    public var crossBackDelay: TimeInterval
 
     public init(
         cornerCrossing: Double = 0, loopHorizontal: Bool = false, loopVertical: Bool = false,
-        resistance: Double = 0, resistanceReset: TimeInterval = StraitConfig().resistanceReset
+        crossingSpeed: Double = 0, crossBackDelay: TimeInterval = 0
     ) {
         self.cornerCrossing = cornerCrossing
         self.loopHorizontal = loopHorizontal
         self.loopVertical = loopVertical
-        self.resistance = resistance
-        self.resistanceReset = resistanceReset
+        self.crossingSpeed = crossingSpeed
+        self.crossBackDelay = crossBackDelay
     }
 
     public init(config: StraitConfig) {
         self.init(
             cornerCrossing: config.cornerCrossing, loopHorizontal: config.loopHorizontal,
-            loopVertical: config.loopVertical, resistance: config.resistance,
-            resistanceReset: config.resistanceReset)
+            loopVertical: config.loopVertical, crossingSpeed: config.crossingSpeed,
+            crossBackDelay: config.crossBackDelay)
     }
 }
 
@@ -56,11 +76,13 @@ public final class Engine {
     /// by someone else; the engine restarts from it.
     static let teleportPoints = 64.0
     static let exactMatch = 0.5
+    /// Pointer speed is the motion of this many seconds, so a lone large report cannot fake a flick.
+    static let speedWindow: TimeInterval = 0.05
 
     private var previous: CGPoint?
     private var movedByUs = false
-    private var pushed = 0.0
-    private var lastPush: TimeInterval = 0
+    private var recent: [(time: TimeInterval, mm: CGVector)] = []
+    private var lastCrossing: (time: TimeInterval, into: Int, side: Side)?
 
     public init(displays: [RuntimeDisplay], options: EngineOptions) {
         self.displays = displays
@@ -69,7 +91,8 @@ public final class Engine {
 
     public func reset() {
         previous = nil
-        pushed = 0
+        recent = []
+        lastCrossing = nil
     }
 
     /// The tap tells the engine it moved the cursor; the window server folds that jump into the
@@ -105,8 +128,8 @@ public final class Engine {
             return .pass
         }
         let s = displays[source]
+        remember(delta, on: s, now: now)
         if s.containsPoint(raw) {
-            pushed = 0
             previous = location
             return .pass
         }
@@ -119,44 +142,52 @@ public final class Engine {
         let hold = Self.holdPoint(raw, in: s.frame)
 
         if let neighbour = neighbour(of: source, side: side, exitMM: exitMM, motion: motionMM) {
-            if options.resistance > 0 && !force() {
-                if now - lastPush > options.resistanceReset { pushed = 0 }
-                lastPush = now
-                pushed += abs(side.isHorizontal ? delta.dx : delta.dy)
-                if pushed < options.resistance {
-                    previous = hold
-                    return .hold(hold)
-                }
+            if mustHold(at: side, from: source, now: now) && !force() {
+                previous = hold
+                return .hold(hold)
             }
-            pushed = 0
+            lastCrossing = (now, neighbour.index, side)
             let entry = Self.entry(on: displays[neighbour.index], side: side, perpendicularMM: neighbour.perpendicular)
             previous = entry
             return .warp(entry)
         }
 
         if let wrapped = wrap(from: source, side: side, exitMM: exitMM) {
-            pushed = 0
             previous = wrapped
             return .warp(wrapped)
         }
 
-        pushed = 0
         previous = hold
         return .hold(hold)
     }
 
-    /// Where the motion would be, pulled two points inside: the pointer slides along a held edge, and a
-    /// hold on the shared boundary itself is not kept by the window server.
+    private func remember(_ delta: CGVector, on display: RuntimeDisplay, now: TimeInterval) {
+        recent.removeAll { now - $0.time > Self.speedWindow }
+        recent.append((now, CGVector(dx: delta.dx * display.panel.width / display.frame.width,
+                                     dy: delta.dy * display.panel.height / display.frame.height)))
+    }
+
+    /// Physical speed out through `side` over the last speed window, in mm/s.
+    func speed(toward side: Side, now: TimeInterval) -> Double {
+        recent.filter { now - $0.time <= Self.speedWindow }.reduce(0) { $0 + side.outward($1.mm) } / Self.speedWindow
+    }
+
+    private func mustHold(at side: Side, from source: Int, now: TimeInterval) -> Bool {
+        if let last = lastCrossing, last.into == source, last.side == side.opposite, now - last.time < options.crossBackDelay {
+            return true
+        }
+        return options.crossingSpeed > 0 && speed(toward: side, now: now) < options.crossingSpeed
+    }
+
+    /// Where the motion would be, clamped to the display's own edge column: the pointer slides along a
+    /// held edge, and where the window server already stopped it there is nothing to pull back.
     static func holdPoint(_ point: CGPoint, in f: CGRect) -> CGPoint {
-        let inset = 2.0
-        return CGPoint(
-            x: min(max(point.x, f.minX + inset), f.maxX - 1 - inset),
-            y: min(max(point.y, f.minY + inset), f.maxY - 1 - inset))
+        CGPoint(x: min(max(point.x, f.minX), f.maxX - 1), y: min(max(point.y, f.minY), f.maxY - 1))
     }
 
     private func restart(at location: CGPoint) {
         previous = location
-        pushed = 0
+        recent = []
     }
 
     public func index(containing p: CGPoint) -> Int? {

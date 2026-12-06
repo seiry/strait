@@ -34,7 +34,6 @@
 "Crossing" = "跨屏行为";
 "Select a display on the left." = "在左侧选择一台显示器。";
 "Off" = "关闭";
-"points" = "点";
 
 "Size" = "尺寸";
 "Width" = "宽度";
@@ -60,9 +59,12 @@
 "Turn on when this display is further from your eyes than the others. It shrinks in the layout by reference distance ÷ viewing distance, so crossing follows the size you see." = "这块屏离眼睛比其他屏远时打开。它在布局里按「参考距离 ÷ 观看距离」缩小，光标按你眼里看到的大小跨屏。";
 
 "Border resistance" = "边界阻力";
-"Push needed" = "需要推动";
-"At a border shared with another display the pointer stops first, and crosses only after you keep pushing this far. A pause longer than the reset time starts the count again; raise it if you push in short strokes. Hold Control to cross at once. 100 to 200 points suits most people." = "光标到达与另一块屏相接的边时会先停住，继续朝外推够这个距离才会过去。中途停顿超过「清零时间」，累计会从头算；习惯一小下一小下推的话，可以调长一点。按住 Control 可以立即穿过。阻力一般设 100 到 200 点比较顺手，0 表示关闭。";
-"Reset after a pause of" = "清零时间";
+"Speed to cross" = "跨屏所需速度";
+"At a border shared with another display the pointer stops unless it is moving at least this fast toward it, measured on the panel itself. Approach slowly to stay on this display and reach things at its edge; flick or speed up to cross. Hold Control to cross at once. 150 to 300 mm/s suits most people." = "光标到达与另一块屏相接的边时会停住，除非朝这条边移动得够快（按屏幕的实际尺寸计算）。慢慢靠过去就留在这块屏上，方便点到边缘的东西；甩一下或加快速度就能过去。按住 Control 可以立即穿过。一般设 150 到 300 毫米/秒比较顺手，0 表示关闭。";
+"mm/s" = "毫米/秒";
+"Crossing back" = "跨回";
+"Wait before crossing back" = "跨回前的等待";
+"After a crossing the pointer cannot cross straight back for this long, so small moves at the border do not flip it between displays." = "跨过去之后，在这段时间内不能立刻从原路跨回，这样在边界附近轻微移动时，光标不会在两块屏之间来回跳。";
 "s" = "秒";
 
 "Corner crossing" = "角落容差";

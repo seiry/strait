@@ -159,11 +159,12 @@ final class EventTap {
     private var lastMoveTarget: CGPoint?
 
     /// Posts an absolute move after the current event (a warp inside the callback gets overwritten).
-    /// The window server drops a move to the position it last set, so repeated targets alternate by 1 pt.
+    /// The window server drops a move to the position it last set, so a repeated target alternates by a
+    /// quarter point: under a pixel on any display, so a held pointer does not visibly wobble.
     private func move(_ event: CGEvent, type: CGEventType, to requested: CGPoint) {
         var point = requested
-        if let last = lastMoveTarget, hypot(last.x - point.x, last.y - point.y) < 0.5 {
-            point.x += 1
+        if let last = lastMoveTarget, hypot(last.x - point.x, last.y - point.y) < Self.repeatNudge / 2 {
+            point.x += last.x > point.x ? -Self.repeatNudge : Self.repeatNudge
         }
         lastMoveTarget = point
         event.location = point
@@ -182,6 +183,7 @@ final class EventTap {
     }
 
     static let ownEvent: Int64 = 0x5354_5241_4954
+    static let repeatNudge = 0.25
 
     private func count(_ key: WritableKeyPath<Counters, Int>) {
         lock.lock()

@@ -26,8 +26,12 @@ An independent, from-scratch reimplementation of the ideas in
   arrangement would let the pointer through.
 - **Corner crossing**: a near miss of a neighbour's corner (configurable, in mm) still crosses.
 - **Looping**: leaving the outer edge of the layout re-enters on the far side (horizontal, vertical).
-- **Border resistance**: crossing needs a push of N points into the edge; a pause longer than the reset
-  time (0.6 s by default, adjustable) starts the count again; hold Control to cross at once.
+- **Border resistance**: a border lets the pointer through only when it moves toward it at least as
+  fast as the speed you set, in mm/s on the panel (averaged over the last 50 ms); a slow approach
+  stops at the edge, so things at the edge stay easy to hit. Hold Control to cross at once.
+- **Crossing back**: right after a crossing the pointer cannot cross straight back for a moment (0.25 s
+  by default), so small moves at a border do not flip it between displays. A held pointer is pulled
+  back by under a pixel, so it does not wobble.
 - **Viewing distance**: a display further away is scaled to look the same size.
 - **Layout editor**: drag displays on a canvas with edge snapping, crossable edges highlighted; size,
   bezels, distance and every crossing option in a glass inspector with sliders and explanations.

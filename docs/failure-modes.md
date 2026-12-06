@@ -27,9 +27,11 @@ E2E scenario that catches it (`strait-e2e`), or says why no automated check can.
 | # | Failure | Caught by |
 |---|---|---|
 | F10 | Corner crossing snaps even when the gap is wider than the configured distance | `corner-within`, `corner-beyond` |
-| F11 | Border resistance never releases, or releases on the first event | `resistance-holds`, `resistance-releases` |
-| F12 | Control does not force through resistance | `resistance-ctrl-forces` |
-| F20 | The resistance reset time is ignored: a pause shorter than it clears the push, or a longer one keeps it | `resistance-pause-keeps`, `resistance-pause-resets` |
+| F11 | Border resistance ignores speed: a slow push crosses however long it lasts, or a fast one is held | `speed-slow-holds`, `speed-fast-crosses` |
+| F12 | Control does not force through resistance | `speed-ctrl-forces` |
+| F20 | Speed is measured over stale motion: a fast move well before the edge lets a later slow push through | `speed-stale-flick-holds` |
+| F21 | Small moves at a border flip the pointer between displays: right after a crossing, a nudge back crosses back | `cross-back-debounced`, `cross-back-after-delay` |
+| F22 | A held pointer wobbles: the pull-back alternates by a whole point (or more) on every report | `hold-steady` |
 | F13 | Looping wraps at an inner edge (one with a neighbour) instead of only at the outer boundary | `loop-outer-edge`, `straight-cross-mid` with looping on |
 
 ## Lifecycle
