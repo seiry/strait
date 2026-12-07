@@ -45,3 +45,4 @@ E2E scenario that catches it (`strait-e2e`), or says why no automated check can.
 | F18 | A game detaches the cursor (deltas move, location frozen) and the engine warps it | Location unchanged under motion passes through untouched (code review) |
 | F19 | The E2E run leaves the user's config or pointer changed | Harness restores config and pointer in a `defer`, even on failure |
 | F23 | A mouse re-enumerates (replug, KVM, Karabiner restart) under a new registry ID and Windows Feel loses it: "No mouse found", no table | Every upkeep pass refreshes the HID client; manual check by replugging |
+| F24 | The wheel reaches 6 or more Windows lines but Firefox scrolls one line fewer: it rounds each event's Mac lines up, and 6 × 2.5/3 is exactly 5 | `strait-feel-e2e` speed-up scenario: every notch rounds up to its Windows lines and stays within 1 point of 100/3 points a line |

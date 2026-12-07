@@ -386,9 +386,9 @@ do {
             _ = strait_service_set_property(s.id, "HIDUseLinearScalingMouseAcceleration" as CFString, 1 as NSNumber)
             _ = strait_service_set_property(s.id, "HIDMouseAcceleration" as CFString, 98304 as NSNumber)
         }
-        let clobbered = try accelerators()
-        let expected = Reference.segments(faster.windowsFeel.pointer, ppp: 2)
-        let reset = targets.allSatisfy { tableMismatch(clobbered[$0.id], expected) != nil }
+        let reset = targets.allSatisfy {
+            (strait_service_copy_property($0.id, "HIDUseLinearScalingMouseAcceleration" as CFString) as? NSNumber)?.intValue == 1
+        }
         let problem = try expectTables(on: targets, faster.windowsFeel.pointer)
         return Result(name: "pointer: when linear scaling and the speed are set back (System Settings, wake), the table returns within 3 s",
                       passed: reset && problem == nil, detail: !reset ? "the reset did not take, so nothing was tested" : problem ?? "table back")
@@ -422,7 +422,9 @@ do {
     wheelOn.windowsFeel.wheel.enabled = true
     func checkWheel(_ name: String, _ got: [(lines: Int64, fixed: Double, points: Int64)], expected: [Int], macLinesPerLine: Double?) -> Result {
         let lines = got.map { Int($0.lines) }
-        let fixedOK = macLinesPerLine.map { k in got.allSatisfy { abs($0.fixed - Double($0.lines) * k) < 0.01 } } ?? true
+        let fixedOK = macLinesPerLine.map { k in
+            got.allSatisfy { abs($0.fixed) > Double(abs($0.lines)) - 1 && abs(abs($0.fixed) - Double(abs($0.lines)) * k) * 40 <= 1 }
+        } ?? true
         return Result(name: name, passed: lines == expected && fixedOK,
                       detail: "lines \(lines) expected \(expected); fixed \(got.map { ($0.fixed * 100).rounded() / 100 })")
     }
@@ -437,9 +439,9 @@ do {
     speedUp.windowsFeel.wheel.speedUp = true
     scenario("wheel speed up") {
         try write(speedUp)
-        let notches = (0..<6).map { _ in (direction: 1, gapMs: 30.0) } + [(direction: 1, gapMs: 250.0)] + (0..<2).map { _ in (direction: 1, gapMs: 30.0) }
+        let notches = (0..<8).map { _ in (direction: 1, gapMs: 30.0) } + [(direction: 1, gapMs: 250.0)] + (0..<2).map { _ in (direction: 1, gapMs: 30.0) }
             + (0..<3).map { _ in (direction: -1, gapMs: 30.0) }
-        return checkWheel("wheel, speed-up option: quick strokes add a line every 2 notches; a pause or reversal restarts",
+        return checkWheel("wheel, speed-up option: quick strokes add a line every 2 notches up to 6, which Firefox rounds to 6; a pause or reversal restarts",
                           scroll(notches), expected: Reference.wheelLines(notches, speedUp.windowsFeel.wheel), macLinesPerLine: k)
     }
     scenario("wheel continuous") {

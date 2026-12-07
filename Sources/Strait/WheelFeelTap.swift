@@ -89,7 +89,7 @@ final class WheelFeelTap {
         let direction = raw > 0 ? 1 : -1
         let pointsPerFixed = fixed != 0 && points != 0 ? abs(Double(points) / fixed) : Self.systemPointsPerLine
         let windowsLines = curve.notch(direction: direction, at: ProcessInfo.processInfo.systemUptime)
-        let macLines = Double(direction * windowsLines) * WheelCurve.macLinesPerWindowsLine
+        let macLines = WheelCurve.macLines(windowsLines: direction * windowsLines)
         event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(direction * windowsLines))
         event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: macLines)
         event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64((macLines * pointsPerFixed).rounded()))

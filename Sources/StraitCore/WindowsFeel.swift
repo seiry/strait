@@ -175,6 +175,15 @@ public struct WheelCurve: Sendable {
     public static let windowsPixelsPerLine = 100.0 / 3.0
     public static let macPointsPerLine = 40.0
     public static var macLinesPerWindowsLine: Double { windowsPixelsPerLine / macPointsPerLine }
+    private static let roundUpMargin = 0.01
+
+    /// Chrome and Safari scroll 40 points a Mac line; Firefox rounds each event's Mac lines up, so
+    /// the value also has to round up to the Windows count.
+    public static func macLines(windowsLines: Int) -> Double {
+        let magnitude = Double(abs(windowsLines))
+        let value = max(magnitude * macLinesPerWindowsLine, magnitude - 1 + roundUpMargin)
+        return windowsLines < 0 ? -value : value
+    }
 
     public var settings: WindowsWheelSettings
     private var lastNotch: TimeInterval = -.infinity
