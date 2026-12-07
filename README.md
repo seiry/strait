@@ -151,6 +151,9 @@ Strait has no HID-level tap on pointer motion, that other devices keep their acc
 turning the feature off restores the System Settings speed, and the wheel line counts apps receive.
 It moves no pointer, waits for 2 s without real mouse motion and restores the config on exit.
 
+For a quick look without the test, `scripts/pointer-accelerators.py` lists the accelerator macOS runs
+for each pointer service; `IOHIDTableAcceleration` on a mouse means the Windows curve is in place.
+
 Creating a file named `trace` in the config folder makes the app write its last 300 routing decisions
 to `trace.json`.
 
