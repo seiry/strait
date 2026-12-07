@@ -44,3 +44,4 @@ E2E scenario that catches it (`strait-e2e`), or says why no automated check can.
 | F17 | The app is not trusted for Accessibility, the tap fails, and nothing says so | Menu bar shows the state and prompts; retried every 2 s |
 | F18 | A game detaches the cursor (deltas move, location frozen) and the engine warps it | Location unchanged under motion passes through untouched (code review) |
 | F19 | The E2E run leaves the user's config or pointer changed | Harness restores config and pointer in a `defer`, even on failure |
+| F23 | A mouse re-enumerates (replug, KVM, Karabiner restart) under a new registry ID and Windows Feel loses it: "No mouse found", no table | Every upkeep pass refreshes the HID client; manual check by replugging |

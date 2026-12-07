@@ -29,6 +29,9 @@ typedef struct {
     double resolution;
 } strait_pointing_service;
 
+/// Takes a fresh look at the HID services, so devices plugged in since the last refresh show up.
+void strait_hid_refresh(void);
+
 /// Mice and pointers (Generic Desktop usage) that take a pointer scale, up to `capacity`.
 int strait_pointing_services(strait_pointing_service *out, int capacity);
 

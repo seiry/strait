@@ -28,6 +28,7 @@ enum PointingDevices {
     static var linearPointer: Bool { strait_linear_pointer() }
 
     static func services() -> [PointingService] {
+        strait_hid_refresh()
         var rows = [strait_pointing_service](repeating: strait_pointing_service(), count: 64)
         let count = Int(strait_pointing_services(&rows, Int32(rows.count)))
         return rows.prefix(count).map { row in

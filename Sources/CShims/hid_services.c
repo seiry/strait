@@ -43,9 +43,15 @@ typedef bool (*ServiceVisitor)(IOHIDServiceClientRef service, void *context);
 typedef IOHIDEventSystemClientRef (*ClientCreate)(CFAllocatorRef);
 
 /// The SDK only declares the simple client, which ignores writes to acceleration properties; the
-/// full client is exported but undeclared.
-static IOHIDEventSystemClientRef sharedClient(void) {
-    static IOHIDEventSystemClientRef client = NULL;
+/// full client is exported but undeclared. A client sees only the services present when it was made.
+static IOHIDEventSystemClientRef client = NULL;
+
+void strait_hid_refresh(void) {
+    if (client) CFRelease(client);
+    client = NULL;
+}
+
+static IOHIDEventSystemClientRef currentClient(void) {
     if (!client) {
         ClientCreate create = (ClientCreate)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
         client = create ? create(kCFAllocatorDefault) : IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault);
@@ -54,9 +60,9 @@ static IOHIDEventSystemClientRef sharedClient(void) {
 }
 
 static void eachService(ServiceVisitor visit, void *context) {
-    IOHIDEventSystemClientRef client = sharedClient();
-    if (!client) return;
-    CFArrayRef services = IOHIDEventSystemClientCopyServices(client);
+    IOHIDEventSystemClientRef current = currentClient();
+    if (!current) return;
+    CFArrayRef services = IOHIDEventSystemClientCopyServices(current);
     for (CFIndex i = 0; services && i < CFArrayGetCount(services); ++i) {
         if (!visit((IOHIDServiceClientRef)CFArrayGetValueAtIndex(services, i), context)) break;
     }
