@@ -44,7 +44,7 @@ final class EditorModel: ObservableObject {
     }
 
     private func connected(_ layout: DisplayLayout) -> ConnectedDisplay? {
-        controller.connected.first { $0.uuid == layout.uuid } ?? controller.connected.first { $0.name == layout.name }
+        controller.connected.first { $0.uuid == layout.uuid }
     }
 
     func isConnected(_ layout: DisplayLayout) -> Bool {

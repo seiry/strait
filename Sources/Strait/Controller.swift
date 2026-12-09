@@ -93,8 +93,7 @@ final class Controller {
             store.save(config)
         }
         runtime = connected.compactMap { d in
-            let unique = connected.filter { $0.name == d.name }.count == 1
-            guard let layout = config.layout(uuid: d.uuid, name: d.name, nameIsUnique: unique) else { return nil }
+            guard let layout = config.layout(uuid: d.uuid) else { return nil }
             return RuntimeDisplay(id: d.id, frame: d.frame, layout: layout, reference: config.referenceDistance)
         }
         let usable = config.enabled && runtime.count == connected.count && runtime.count > 1
