@@ -122,11 +122,8 @@ public struct StraitConfig: Codable, Equatable, Sendable {
 
     private enum LegacyKeys: String, CodingKey { case resistance }
 
-    /// The layout entry for a connected display: by UUID first, then by a name only one display uses.
-    public func layout(uuid: String, name: String, nameIsUnique: Bool) -> DisplayLayout? {
-        if let match = displays.first(where: { $0.uuid == uuid }) { return match }
-        guard nameIsUnique else { return nil }
-        return displays.first(where: { $0.uuid == nil && $0.name == name })
+    public func layout(uuid: String) -> DisplayLayout? {
+        displays.first { $0.uuid == uuid }
     }
 }
 

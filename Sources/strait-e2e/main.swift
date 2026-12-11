@@ -55,7 +55,7 @@ func write(_ config: StraitConfig) throws {
     let written = modification(of: configURL)
     let deadline = Date().addingTimeInterval(4)
     while Date() < deadline {
-        if let loaded = try? readStatus()["configModified"] as? Double, abs(loaded - written) < 0.001 { return }
+        if let loaded = try? readStatus()["configModified"] as? Double, loaded > written - 0.001 { return }
         sleep(0.1)
     }
     throw Failure(description: "Strait did not reload the config within 4 s")
@@ -475,6 +475,47 @@ run("loop-keeps-inner-crossing", catches: ["F13"], config: looping) { p in
     let expected = mapY(y, from: p.right, to: p.left)
     return (p.left.containsPoint(end) && near(end.y, expected, 3) && end.x > p.left.frame.maxX - 400,
             String(format: "end (%.1f, %.1f)", end.x, end.y), start, end)
+}
+
+func displayUUID(_ id: UInt32) -> String {
+    CGDisplayCreateUUIDFromDisplayID(id).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? "\(id)"
+}
+
+func savedConfig(after written: StraitConfig) throws -> StraitConfig {
+    try write(written)
+    return try JSONDecoder().decode(StraitConfig.self, from: Data(contentsOf: configURL))
+}
+
+run("display-new-port", catches: ["F31", "F32", "F33"], config: base) { p in
+    let uuid = displayUUID(p.right.id)
+    guard let entry = base.displays.first(where: { $0.uuid == uuid }) else { throw skip("the right display has no entry") }
+    let connectedUUIDs = [p.left.id, p.right.id].map(displayUUID)
+    var onOldPort = entry
+    onOldPort.uuid = "E2E-OLD-PORT"
+    onOldPort.bezel = Bezel(top: 3, right: 4, bottom: 5, left: 6)
+    var twin = onOldPort
+    twin.uuid = "E2E-TWIN"
+    twin.x += 2000
+    let stranger = DisplayLayout(name: "Strait E2E Unplugged", uuid: "E2E-UNPLUGGED", x: 5000, y: 5000, width: 300, height: 200)
+    var moved = base
+    moved.displays.removeAll { $0.name == entry.name || !connectedUUIDs.contains($0.uuid ?? "") }
+    moved.displays += [onOldPort, stranger]
+
+    var ambiguous = moved
+    ambiguous.displays.append(twin)
+    let leftAlone = try savedConfig(after: ambiguous)
+    let ambiguousOK = leftAlone.displays.contains(onOldPort) && leftAlone.displays.contains(twin)
+        && leftAlone.displays.filter { $0.uuid == uuid }.count == 1
+
+    let adopted = try savedConfig(after: moved)
+    let named = adopted.displays.filter { $0.name == entry.name }
+    var expected = onOldPort
+    expected.uuid = uuid
+    let adoptedOK = named == [expected] && adopted.displays.contains(stranger) && adopted.displays.count == moved.displays.count
+    let running = try runtimeDisplays(adopted).count == 2
+    return (ambiguousOK && adoptedOK && running,
+            "two same-named orphans left alone \(ambiguousOK); one adopted with its place and bezel \(adoptedOK) (\(named.count) entries named \(entry.name)); unplugged stranger kept \(adopted.displays.contains(stranger)); runtime has both displays \(running)",
+            nil, nil)
 }
 
 finish()

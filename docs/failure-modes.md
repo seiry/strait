@@ -41,6 +41,9 @@ E2E scenario that catches it (`strait-e2e`), or says why no automated check can.
 | F14 | macOS disables the tap after a slow callback and crossing silently stops | Tap re-enables on `kCGEventTapDisabledByTimeout`; status shows it (manual check) |
 | F15 | A display is plugged, unplugged or rearranged and the engine keeps stale frames | Display reconfiguration callback rebuilds the runtime layout; manual check by unplugging |
 | F16 | A display missing from the config stops all mapping | Unknown displays are added with EDID size and placed by the system arrangement (manual check) |
+| F31 | A display moved to another port (HDMI to DP) comes back under a new macOS UUID and gets a second entry, losing its measured size, bezel and position | `display-new-port` |
+| F32 | The stale entry from the old port still shows as connected in the editor (matched by name), so it cannot be forgotten | `display-new-port` (one entry left, under the new UUID) |
+| F33 | A new-port display takes over an entry that belongs to another display: a different name, one still connected, or one of several same-named entries | `display-new-port` (an unrelated orphan stays untouched); adoption needs exactly one same-named orphan |
 | F17 | The app is not trusted for Accessibility, the tap fails, and nothing says so | Menu bar shows the state and prompts; retried every 2 s |
 | F18 | A game detaches the cursor (deltas move, location frozen) and the engine warps it | Location unchanged under motion passes through untouched (code review) |
 | F19 | The E2E run leaves the user's config or pointer changed | Harness restores config and pointer in a `defer`, even on failure |

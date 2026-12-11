@@ -34,10 +34,10 @@ public enum Bootstrap {
     /// The config with an entry for every connected display. Unknown displays get their reported
     /// size and sit where the system arrangement puts them relative to a known neighbour.
     public static func complete(_ config: StraitConfig, connected: [ConnectedDisplay]) -> StraitConfig {
-        var result = config
+        var result = adoptingNewPorts(config, connected: connected)
         var known: [Int: DisplayLayout] = [:]
         for (i, d) in connected.enumerated() {
-            if let layout = config.layout(uuid: d.uuid, name: d.name, nameIsUnique: isUnique(d.name, in: connected)) {
+            if let layout = result.layout(uuid: d.uuid) {
                 known[i] = layout
             }
         }
@@ -66,8 +66,21 @@ public enum Bootstrap {
         return result
     }
 
-    private static func isUnique(_ name: String, in connected: [ConnectedDisplay]) -> Bool {
-        connected.filter { $0.name == name }.count == 1
+    /// macOS gives a display a new UUID on another port (HDMI to DP). A display with an unknown UUID
+    /// takes over the one entry with its name whose UUID is not connected, keeping its size and place.
+    private static func adoptingNewPorts(_ config: StraitConfig, connected: [ConnectedDisplay]) -> StraitConfig {
+        let connectedUUIDs = Set(connected.map(\.uuid))
+        let newcomers = connected.filter { config.layout(uuid: $0.uuid) == nil }
+        var result = config
+        for name in Set(newcomers.map(\.name)) {
+            let arriving = newcomers.filter { $0.name == name }
+            let orphans = result.displays.indices.filter { i in
+                result.displays[i].name == name && !connectedUUIDs.contains(result.displays[i].uuid ?? "")
+            }
+            guard arriving.count == 1, orphans.count == 1 else { continue }
+            result.displays[orphans[0]].uuid = arriving[0].uuid
+        }
+        return result
     }
 
     private static func place(_ d: ConnectedDisplay, besides p: ConnectedDisplay, layout: DisplayLayout) -> DisplayLayout? {
